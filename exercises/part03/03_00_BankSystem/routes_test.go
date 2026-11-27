@@ -2,10 +2,12 @@ package main
 
 import (
 	"database/sql"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -142,5 +144,39 @@ func TestBalanceLimit(t *testing.T) {
 	}
 	if body := page(t, handler, "/accounts/2"); !strings.Contains(body, "Balance: 0.01") {
 		t.Error("a refused transfer should roll back its withdrawal")
+	}
+}
+
+func TestOutdatedDatabaseIsRefused(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "database.db")
+	old, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The account table as the previous version of the example created it.
+	_, err = old.Exec("CREATE TABLE account (id INTEGER PRIMARY KEY, balance INTEGER NOT NULL DEFAULT 0 CHECK (balance >= 0), bank_id INTEGER NOT NULL)")
+	old.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if db, err := openDatabase(path); err == nil {
+		db.Close()
+		t.Error("openDatabase should refuse a database whose account table has the old balance check")
+	}
+
+	// A database made by this version opens again without complaint.
+	current := filepath.Join(t.TempDir(), "database.db")
+	for range 2 {
+		db, err := openDatabase(current)
+		if err != nil {
+			t.Fatalf("reopening a current database: %v", err)
+		}
+		db.Close()
+	}
+}
+
+func TestLimitsAgree(t *testing.T) {
+	if !strings.Contains(balanceCheck, fmt.Sprintf(" %d)", int64(maxCents))) {
+		t.Errorf("balanceCheck %q should use maxCents, %d", balanceCheck, int64(maxCents))
 	}
 }

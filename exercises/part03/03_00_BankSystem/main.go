@@ -5,6 +5,9 @@
 //
 // Run with:  go run .   and open http://localhost:8080 in your browser.
 // Test with: go test
+//
+// The data is stored in the file database.db in this folder. Delete the
+// file to start over with an empty database.
 package main
 
 import (

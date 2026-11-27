@@ -13,12 +13,13 @@ import (
 type Cents int64
 
 // maxCents is the largest amount, and the largest balance, that the bank
-// accepts: one trillion. Without a limit, a large enough amount would
+// accepts: one trillion in whole units of money, which is 100 trillion
+// cents (100_000_000_000_000). Without a limit, a large enough amount would
 // overflow int64 -- in Go, 100 times a huge positive number can come out
 // negative -- and SQLite would turn a balance that overflows into a
 // floating-point number. With amounts and balances both at most maxCents,
 // no sum or product in the program comes near the limits of int64. The
-// CHECK on account.balance in db.go uses the same number.
+// CHECK on account.balance (balanceCheck in db.go) uses the same number.
 const maxCents Cents = 1_000_000_000_000_00
 
 // String formats the amount with two decimals, for example 12.30.

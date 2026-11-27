@@ -2,9 +2,15 @@ package main
 
 import (
 	"database/sql"
+	"errors"
+	"strings"
 
 	_ "modernc.org/sqlite" // registers the "sqlite" driver with database/sql
 )
+
+// balanceCheck keeps every balance between 0 and maxCents (see money.go).
+// openDatabase looks for it to recognise databases made by older versions.
+const balanceCheck = "CHECK (balance BETWEEN 0 AND 100000000000000)"
 
 // schema creates the tables the application needs, unless they exist already.
 const schema = `
@@ -27,7 +33,7 @@ CREATE TABLE IF NOT EXISTS person (
 CREATE TABLE IF NOT EXISTS account (
 	id      INTEGER PRIMARY KEY,
 	-- The balance is in cents, at most maxCents (see money.go).
-	balance INTEGER NOT NULL DEFAULT 0 CHECK (balance BETWEEN 0 AND 100000000000000),
+	balance INTEGER NOT NULL DEFAULT 0 ` + balanceCheck + `,
 	bank_id INTEGER NOT NULL REFERENCES bank (id)
 );
 
@@ -61,5 +67,26 @@ func openDatabase(path string) (*sql.DB, error) {
 		db.Close()
 		return nil, err
 	}
+	if err := checkSchema(db); err != nil {
+		db.Close()
+		return nil, err
+	}
 	return db, nil
+}
+
+// checkSchema refuses a database whose account table was created by an
+// older version of this example. CREATE TABLE IF NOT EXISTS leaves an
+// existing table as it is, so such a table would still have the old, looser
+// check on the balance. A real application would migrate the table; the
+// data of this example is disposable, so it asks you to start over.
+func checkSchema(db *sql.DB) error {
+	var definition string
+	err := db.QueryRow("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'account'").Scan(&definition)
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(definition, balanceCheck) {
+		return errors.New("the database was created by an older version of this example: delete the file database.db and start again")
+	}
+	return nil
 }
