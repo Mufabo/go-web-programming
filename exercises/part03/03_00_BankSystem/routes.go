@@ -178,12 +178,15 @@ func (app *application) deposit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	amount, err := parseCents(r.FormValue("amount"))
-	if err != nil || amount == 0 {
+	if err != nil || amount <= 0 {
 		http.Error(w, "invalid amount", http.StatusBadRequest)
 		return
 	}
 	if err := app.accounts.Deposit(id, amount); errors.Is(err, errNoSuchAccount) {
 		http.NotFound(w, r)
+		return
+	} else if errors.Is(err, errBalanceTooLarge) {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	} else if err != nil {
 		serverError(w, err)
@@ -203,13 +206,13 @@ func (app *application) transfer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	amount, err := parseCents(r.FormValue("amount"))
-	if err != nil || amount == 0 || fromID == toID {
+	if err != nil || amount <= 0 || fromID == toID {
 		http.Error(w, "invalid transfer", http.StatusBadRequest)
 		return
 	}
 
 	err = app.accounts.Transfer(r.Context(), fromID, toID, amount)
-	if errors.Is(err, errInsufficientFunds) || errors.Is(err, errNoSuchAccount) {
+	if errors.Is(err, errInsufficientFunds) || errors.Is(err, errNoSuchAccount) || errors.Is(err, errBalanceTooLarge) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	} else if err != nil {

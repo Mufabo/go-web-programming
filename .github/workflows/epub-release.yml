@@ -31,11 +31,13 @@ jobs:
           go-version-file: exercises/go.mod
           cache-dependency-path: exercises/go.sum
 
-      - name: gofmt, go vet, compile all packages and tests
+      - name: gofmt, go vet, compile all packages and tests, test the complete examples
         run: bash scripts/check-exercises.sh
 
   epub:
     name: Build EPUB
+    # No release is published unless the exercise checks have passed.
+    needs: exercises
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v5

@@ -22,6 +22,7 @@ type Account struct {
 var (
 	errNoSuchAccount     = errors.New("no such account")
 	errInsufficientFunds = errors.New("insufficient funds")
+	errBalanceTooLarge   = errors.New("the balance would exceed the limit")
 )
 
 type accountRepository struct {
@@ -98,8 +99,34 @@ func (repo *accountRepository) AddOwner(accountID, personID int64) error {
 }
 
 func (repo *accountRepository) Deposit(id int64, amount Cents) error {
-	result, err := repo.db.Exec("UPDATE account SET balance = balance + ? WHERE id = ?", amount, id)
-	return checkOneRow(result, err)
+	return credit(context.Background(), repo.db, id, amount)
+}
+
+// execQuerier is what *sql.DB and *sql.Tx have in common, so that credit
+// works both on its own and inside a transaction.
+type execQuerier interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// credit adds amount (at most maxCents) to the balance of an account,
+// unless the balance would then exceed maxCents. As with the withdrawal,
+// the condition is part of the UPDATE itself.
+func credit(ctx context.Context, q execQuerier, id int64, amount Cents) error {
+	result, err := q.ExecContext(ctx,
+		"UPDATE account SET balance = balance + ? WHERE id = ? AND balance <= ?", amount, id, maxCents-amount)
+	if err := checkOneRow(result, err); !errors.Is(err, errNoSuchAccount) {
+		return err // nil on success, or a database error
+	}
+	// No row changed: either the account is missing, or it is too full.
+	var exists bool
+	if err := q.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM account WHERE id = ?)", id).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return errNoSuchAccount
+	}
+	return errBalanceTooLarge
 }
 
 // Transfer moves amount from one account to another. Both updates happen
@@ -121,8 +148,9 @@ func (repo *accountRepository) Transfer(ctx context.Context, fromID, toID int64,
 		return err
 	}
 
-	result, err = tx.ExecContext(ctx, "UPDATE account SET balance = balance + ? WHERE id = ?", amount, toID)
-	if err := checkOneRow(result, err); err != nil {
+	// If the deposit fails -- no such account, or a balance over the
+	// limit -- the early return rolls back the withdrawal above.
+	if err := credit(ctx, tx, toID, amount); err != nil {
 		return err
 	}
 

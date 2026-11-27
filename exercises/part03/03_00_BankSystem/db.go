@@ -26,7 +26,8 @@ CREATE TABLE IF NOT EXISTS person (
 
 CREATE TABLE IF NOT EXISTS account (
 	id      INTEGER PRIMARY KEY,
-	balance INTEGER NOT NULL DEFAULT 0 CHECK (balance >= 0), -- in cents
+	-- The balance is in cents, at most maxCents (see money.go).
+	balance INTEGER NOT NULL DEFAULT 0 CHECK (balance BETWEEN 0 AND 100000000000000),
 	bank_id INTEGER NOT NULL REFERENCES bank (id)
 );
 

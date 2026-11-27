@@ -67,7 +67,11 @@ func TestParseCents(t *testing.T) {
 			t.Errorf("parseCents(%q) = %v, %v; want %v", input, got, err, want)
 		}
 	}
-	for _, input := range []string{"", "abc", "1.234", "-5", "1.-5"} {
+	if got, err := parseCents("1000000000000"); err != nil || got != maxCents {
+		t.Errorf("parseCents of the limit = %v, %v; want %v", got, err, maxCents)
+	}
+	// "92233720368547759" times 100 overflows int64 and comes out negative.
+	for _, input := range []string{"", "abc", "1.234", "-5", "1.-5", "1000000000000.01", "92233720368547759", "9223372036854775807"} {
 		if _, err := parseCents(input); err == nil {
 			t.Errorf("parseCents(%q) should fail", input)
 		}
@@ -107,5 +111,36 @@ func TestBankSystem(t *testing.T) {
 	}
 	if body := page(t, handler, "/accounts/2"); !strings.Contains(body, "Balance: 40.25") {
 		t.Error("a failed transfer should not change the balance")
+	}
+}
+
+func TestBalanceLimit(t *testing.T) {
+	db := testDatabase(t)
+	handler := newApplication(db).routes()
+	submit(t, handler, "/banks", url.Values{"name": {"Duckburg Savings"}}, "/banks")
+	submit(t, handler, "/accounts", url.Values{"bankId": {"1"}}, "/accounts")
+	submit(t, handler, "/accounts", url.Values{"bankId": {"1"}}, "/accounts")
+
+	// An amount over the limit is refused before it reaches the database.
+	if code := send(handler, http.MethodPost, "/accounts/1/deposit", url.Values{"amount": {"92233720368547759"}}).Code; code != http.StatusBadRequest {
+		t.Errorf("an amount that overflows int64 should be answered with 400, was %d", code)
+	}
+
+	// Account 1 is filled to the limit; account 2 gets one cent.
+	submit(t, handler, "/accounts/1/deposit", url.Values{"amount": {"1000000000000"}}, "/accounts/1")
+	submit(t, handler, "/accounts/2/deposit", url.Values{"amount": {"0.01"}}, "/accounts/2")
+
+	if code := send(handler, http.MethodPost, "/accounts/1/deposit", url.Values{"amount": {"0.01"}}).Code; code != http.StatusBadRequest {
+		t.Errorf("a deposit past the balance limit should be answered with 400, was %d", code)
+	}
+	// The transfer's withdrawal succeeds, its deposit fails: both must be undone.
+	if code := send(handler, http.MethodPost, "/accounts/2/transfer", url.Values{"toId": {"1"}, "amount": {"0.01"}}).Code; code != http.StatusBadRequest {
+		t.Errorf("a transfer past the balance limit should be answered with 400, was %d", code)
+	}
+	if body := page(t, handler, "/accounts/1"); !strings.Contains(body, "Balance: 1000000000000.00") {
+		t.Error("a refused deposit or transfer should not change the full account")
+	}
+	if body := page(t, handler, "/accounts/2"); !strings.Contains(body, "Balance: 0.01") {
+		t.Error("a refused transfer should roll back its withdrawal")
 	}
 }

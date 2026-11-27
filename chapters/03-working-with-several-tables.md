@@ -478,8 +478,9 @@ func (repo *accountRepository) Transfer(ctx context.Context, fromID, toID int64,
 		return err
 	}
 
-	result, err = tx.ExecContext(ctx, "UPDATE account SET balance = balance + ? WHERE id = ?", amount, toID)
-	if err := checkOneRow(result, err); err != nil {
+	// If the deposit fails -- no such account, or a balance over the
+	// limit -- the early return rolls back the withdrawal above.
+	if err := credit(ctx, tx, toID, amount); err != nil {
 		return err
 	}
 
@@ -487,13 +488,17 @@ func (repo *accountRepository) Transfer(ctx context.Context, fromID, toID int64,
 }
 ```
 
+The deposit half is a function of its own, `credit`, because the deposit form of the account page uses it too. It runs `UPDATE account SET balance = balance + ? WHERE id = ? AND balance <= ?`, and reports whether the account was missing or already too full. It takes a small interface instead of a `*sql.Tx`, so it works both inside a transaction and directly on the database; see `accounts.go` in the example.
+
 The pattern is always the same: begin, `defer tx.Rollback()`, do the work through `tx`, and `return tx.Commit()` at the end. Any `return` before the commit — because of an error, or because the transfer turned out to be impossible — leaves the deferred `Rollback` to undo whatever had been done. After a successful commit, the deferred `Rollback` does nothing. And if the program crashes in the middle, the database rolls the unfinished transaction back on its own.
 
 Some details are worth a closer look.
 
 **Checking that each update did something.** An `UPDATE` whose `WHERE` matches no rows is not an error: it simply changes nothing. `checkOneRow` looks at `result.RowsAffected()` and turns "zero rows" into an error, so a transfer to an account that does not exist fails — and rolls back the withdrawal.
 
-**Letting the database check the balance.** The withdrawal has the condition `AND balance >= ?`, so it only matches if the account has enough money. Checking the balance in the same statement that changes it means that no other request can spend the money between our check and our update. As a last line of defence, the schema has `CHECK (balance >= 0)`, which makes the database refuse any update that would leave a negative balance.
+**Letting the database check the balance.** The withdrawal has the condition `AND balance >= ?`, so it only matches if the account has enough money. Checking the balance in the same statement that changes it means that no other request can spend the money between our check and our update. As a last line of defence, the schema has a `CHECK` on the balance, which makes the database refuse any update that would leave a negative balance.
+
+**Limiting amounts.** Numbers in a computer have limits, and money code must respect them. An `int64` holds about nine quintillion, so the cents of a huge typed-in amount can overflow it: in Go, multiplying a large positive number by 100 can wrap around to a negative one. SQLite has its own surprise: when an integer sum overflows, it quietly turns the result into a floating-point number, which our code can no longer scan into `Cents`. The example avoids both with one business rule. No amount and no balance may exceed `maxCents`, one trillion. `parseCents` compares the whole units against the limit *before* multiplying, and `credit` adds money only `WHERE balance <= ?`, with the limit minus the amount as the argument. With both numbers at most a trillion, their sum is nowhere near the limits of `int64`. The schema's check is `CHECK (balance BETWEEN 0 AND 100000000000000)`, the same rule enforced by the database.
 
 **The context.** The handler passes `r.Context()`, the *context* of the request. If the user closes the browser while the transfer is still running, the context is cancelled, and `database/sql` rolls the transaction back instead of finishing work nobody is waiting for. Most `database/sql` methods have a `...Context` variant for this; we look at contexts more closely later in the book.
 
