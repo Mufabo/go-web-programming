@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Locations</title>
+    </head>
+    <body>
+        <h3>Locations</h3>
+        <ul>
+            {{range .}}<li><a href="/locations/{{.ID}}">{{.Name}}</a></li>{{end}}
+        </ul>
+
+        <h3>Add a new location</h3>
+        <form action="/locations" method="post">
+            <p><label>Name: <input type="text" name="name"></label></p>
+            <p><label>Latitude: <input type="text" name="latitude" value="60.204474"></label></p>
+            <p><label>Longitude: <input type="text" name="longitude" value="24.962289"></label></p>
+            <input type="submit" value="Add location">
+        </form>
+    </body>
+</html>

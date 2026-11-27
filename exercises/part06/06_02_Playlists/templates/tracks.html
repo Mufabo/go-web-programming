@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Tracks</title>
+    </head>
+    <body>
+        {{template "header"}}
+        <main>
+            <h2>Tracks</h2>
+            <table>
+                <tr>
+                    <th>Band</th>
+                    <th>Title</th>
+                    <th>Released</th>
+                    <th>Duration in seconds</th>
+                </tr>
+                {{range .}}
+                <tr>
+                    <td>{{.Band}}</td>
+                    <td>{{.Title}}</td>
+                    <td>{{.Released}}</td>
+                    <td>{{.Seconds}}</td>
+                </tr>
+                {{end}}
+            </table>
+            <h2>Add a track</h2>
+            <form action="/tracks" method="post">
+                <p><label>Band: <input type="text" name="band"></label></p>
+                <p><label>Title: <input type="text" name="title"></label></p>
+                <p><label>Released: <input type="date" name="released"></label></p>
+                <p><label>Duration in seconds: <input type="number" name="seconds"></label></p>
+                <input type="submit" value="Add new track!">
+            </form>
+        </main>
+    </body>
+</html>

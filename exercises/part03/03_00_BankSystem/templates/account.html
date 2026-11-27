@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Account {{.Account.ID}}</title>
+    </head>
+    <body>
+        <h1>Account {{.Account.ID}}</h1>
+        <p>Balance: {{.Account.Balance}}</p>
+        <p>Bank: {{.Account.BankName}}</p>
+
+        <p>Owners:</p>
+        <ul>
+            {{range .Account.Owners}}<li>{{.Name}}</li>{{else}}<li>No owners yet.</li>{{end}}
+        </ul>
+
+        <h2>Deposit</h2>
+        <form action="/accounts/{{.Account.ID}}/deposit" method="post">
+            <input type="text" name="amount" placeholder="0.00">
+            <input type="submit" value="Deposit!">
+        </form>
+
+        <h2>Transfer money</h2>
+        <form action="/accounts/{{.Account.ID}}/transfer" method="post">
+            <input type="text" name="amount" placeholder="0.00">
+            <select name="toId">
+                {{range .Accounts}}{{if ne .ID $.Account.ID}}<option value="{{.ID}}">Account {{.ID}}</option>{{end}}{{end}}
+            </select>
+            <input type="submit" value="Transfer!">
+        </form>
+
+        <h2>Add an owner</h2>
+        <ul>
+            {{range .NotOwners}}
+            <li>
+                <form action="/accounts/{{$.Account.ID}}/owners/{{.ID}}" method="post">
+                    <input type="submit" value="Add {{.Name}} as an owner">
+                </form>
+            </li>
+            {{end}}
+        </ul>
+        <p><a href="/accounts">All accounts</a></p>
+    </body>
+</html>

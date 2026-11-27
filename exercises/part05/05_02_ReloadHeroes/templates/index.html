@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Reload Heroes</title>
+    </head>
+    <body>
+        <h2>Reload Heroes: <span id="name">{{.Status.Name}}</span></h2>
+        <h3>Reloads: <span id="reloads">{{.Status.Reloads}}</span></h3>
+
+        <h2>Scoreboard</h2>
+        <ol>
+            {{range .Scores}}
+            <li>{{.Name}}, {{.Reloads}} reloads</li>
+            {{end}}
+        </ol>
+    </body>
+</html>

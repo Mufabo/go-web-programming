@@ -1,0 +1,15 @@
+---
+title: "Web Server Programming with Go"
+author: "Adapted from the University of Helsinki MOOC.fi course Web-palvelinohjelmointi Java"
+lang: en-US
+rights: >-
+  Licensed under Creative Commons BY-NC-SA 4.0. Adapted from
+  "Web-palvelinohjelmointi Java" by Arto Hellas and Matti Luukkainen,
+  Agile Education Research Group, University of Helsinki (MOOC.fi),
+  which is licensed under CC BY-NC-SA 4.0.
+description: >-
+  An introduction to web server programming with Go and its standard library:
+  HTTP, net/http, html/template, forms, SQL databases, testing, sessions,
+  authentication, validation, REST APIs, security, scaling and concurrency.
+subject: Programming; Go; Web Development; Computer Science Education
+---

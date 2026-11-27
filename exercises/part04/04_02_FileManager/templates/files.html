@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>File manager</title>
+    </head>
+    <body>
+        <h2>File manager</h2>
+        <table>
+            <thead>
+                <tr>
+                    <th>Filename</th><th>Size</th><th>Content-Type</th><th>Delete</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .}}
+                <tr>
+                    <td><a href="/files/{{.ID}}">{{.Name}}</a></td>
+                    <td>{{.Size}}</td>
+                    <td>{{.ContentType}}</td>
+                    <td>
+                        <form action="/files/{{.ID}}/delete" method="post">
+                            <input type="submit" value="Delete">
+                        </form>
+                    </td>
+                </tr>
+                {{else}}
+                <tr>
+                    <td colspan="4">No files</td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+
+        <form method="post" action="/files" enctype="multipart/form-data">
+            <input type="file" name="file">
+            <input type="submit" value="Add!">
+        </form>
+    </body>
+</html>

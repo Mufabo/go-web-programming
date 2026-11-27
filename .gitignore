@@ -1,0 +1,7 @@
+dist/
+*.db
+*.sqlite
+*.test
+*.out
+.vscode/
+.idea/

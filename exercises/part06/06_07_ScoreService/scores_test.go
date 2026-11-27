@@ -1,0 +1,82 @@
+package main
+
+import (
+	"fmt"
+	"net/http"
+	"testing"
+)
+
+func TestCreateGetAndListScores(t *testing.T) {
+	a := newAPI(t)
+	a.createGame("pacman")
+	first := a.createScore("pacman", "inky", 3333)
+	second := a.createScore("pacman", "blinky", 9999)
+
+	var got Score
+	a.expectStatus(a.call(http.MethodGet, fmt.Sprintf("/games/pacman/scores/%d", second.ID), "", &got), http.StatusOK, "GET a score")
+	if got != second {
+		t.Errorf("GET /games/pacman/scores/%d should return %+v, got %+v", second.ID, second, got)
+	}
+
+	var scores []Score
+	a.expectStatus(a.call(http.MethodGet, "/games/pacman/scores", "", &scores), http.StatusOK, "GET /games/{name}/scores")
+	if len(scores) != 2 || scores[0] != first || scores[1] != second {
+		t.Errorf("GET /games/pacman/scores should list both scores, got %+v", scores)
+	}
+}
+
+func TestScoresBelongToTheirGame(t *testing.T) {
+	a := newAPI(t)
+	a.createGame("a")
+	a.createGame("b")
+	score := a.createScore("a", "player", 1)
+	a.expectStatus(a.call(http.MethodGet, fmt.Sprintf("/games/b/scores/%d", score.ID), "", nil), http.StatusNotFound, "GET a score through another game")
+
+	var empty []Score
+	if response := a.call(http.MethodGet, "/games/b/scores", "", &empty); response.Body.String() != "[]" {
+		t.Errorf("a game without scores should list an empty array [], got %s", response.Body.String())
+	}
+	a.expectStatus(a.call(http.MethodGet, "/games/nonexistent/scores", "", nil), http.StatusNotFound, "scores of a missing game")
+	a.expectStatus(a.call(http.MethodPost, "/games/nonexistent/scores", `{"nickname": "x", "points": 1}`, nil), http.StatusNotFound, "a score for a missing game")
+}
+
+func TestDeleteScores(t *testing.T) {
+	a := newAPI(t)
+	a.createGame("galaga")
+	var ids []int64
+	for i := range 4 {
+		ids = append(ids, a.createScore("galaga", fmt.Sprint("p", i), i*100).ID)
+	}
+
+	var deleted Score
+	a.expectStatus(a.call(http.MethodDelete, fmt.Sprintf("/games/galaga/scores/%d", ids[1]), "", &deleted), http.StatusOK, "DELETE a score")
+	if deleted.ID != ids[1] || deleted.Nickname != "p1" {
+		t.Errorf("DELETE should answer with the deleted score, got %+v", deleted)
+	}
+
+	var scores []Score
+	a.call(http.MethodGet, "/games/galaga/scores", "", &scores)
+	if len(scores) != 3 {
+		t.Errorf("after deleting one of four scores, three should remain; found %d", len(scores))
+	}
+	for _, s := range scores {
+		if s.ID == ids[1] {
+			t.Error("the deleted score should not be listed")
+		}
+	}
+	a.expectStatus(a.call(http.MethodDelete, fmt.Sprintf("/games/galaga/scores/%d", ids[1]), "", nil), http.StatusNotFound, "DELETE of a deleted score")
+}
+
+func TestInvalidScores(t *testing.T) {
+	a := newAPI(t)
+	a.createGame("snake")
+	for _, body := range []string{
+		`{"nickname": "", "points": 5}`,
+		`{"nickname": "x", "points": "many"}`,
+		`{"nickname": "x", "points": 5, "cheat": true}`,
+	} {
+		if code := a.call(http.MethodPost, "/games/snake/scores", body, nil).Code; code != http.StatusBadRequest {
+			t.Errorf("POST /games/snake/scores with %s should be answered with 400, was %d", body, code)
+		}
+	}
+}

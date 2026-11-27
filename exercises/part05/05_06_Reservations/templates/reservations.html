@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Reservations</title>
+    </head>
+    <body>
+        <h1>Current reservations</h1>
+        <ul>
+            {{range .}}
+            <li>{{.Start}} to {{.End}} by {{.Username}}</li>
+            {{end}}
+        </ul>
+
+        <h1>Add a reservation</h1>
+        <form action="/reservations" method="post">
+            <p><label>From: <input type="date" name="start"></label></p>
+            <p><label>To: <input type="date" name="end"></label></p>
+            <input type="submit" value="Add">
+        </form>
+    </body>
+</html>

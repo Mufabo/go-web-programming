@@ -1,0 +1,22 @@
+Web Server Programming with Go
+
+This work is licensed under the Creative Commons Attribution-NonCommercial-ShareAlike
+4.0 International License (CC BY-NC-SA 4.0).
+
+  Full legal code: https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+  Summary:         https://creativecommons.org/licenses/by-nc-sa/4.0/
+
+You are free to share and adapt this material for non-commercial purposes, provided
+that you give appropriate credit, indicate if changes were made, and distribute your
+contributions under the same license.
+
+Attribution
+-----------
+This work is an adaptation of "Web-palvelinohjelmointi Java" (Web Server Programming,
+Java) by Arto Hellas and Matti Luukkainen, Agile Education Research Group, University
+of Helsinki (MOOC.fi), source https://github.com/rage/wepa-20, licensed under
+CC BY-NC-SA 4.0.
+
+Changes: the course text has been translated from Finnish to English and rewritten for
+the Go programming language and its standard library, replacing Java and Spring Boot.
+The exercises have been translated from Java to Go, with new automated tests.

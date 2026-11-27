@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Live messages</title>
+    </head>
+    <body>
+        <h3>Messages</h3>
+        <ul id="messages"></ul>
+        <p id="state">Connecting...</p>
+
+        <form id="message-form">
+            <input type="text" id="message" autocomplete="off">
+            <input type="submit" value="Send">
+        </form>
+
+        <script>
+            // EventSource keeps a connection to /events open, and calls
+            // onmessage for every event the server sends. If the connection
+            // breaks, the browser opens it again by itself.
+            const events = new EventSource("/events");
+            events.onopen = () => {
+                document.getElementById("state").textContent = "Connected.";
+            };
+            events.onerror = () => {
+                document.getElementById("state").textContent = "Connection lost, trying again...";
+            };
+            events.onmessage = (event) => {
+                const item = document.createElement("li");
+                item.textContent = event.data;
+                document.getElementById("messages").append(item);
+            };
+
+            document.getElementById("message-form").addEventListener("submit", async (event) => {
+                event.preventDefault();
+                const input = document.getElementById("message");
+                await fetch("/messages", {
+                    method: "POST",
+                    body: new URLSearchParams({ message: input.value }),
+                });
+                input.value = "";
+            });
+        </script>
+    </body>
+</html>

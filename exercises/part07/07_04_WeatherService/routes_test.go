@@ -1,0 +1,119 @@
+package main
+
+import (
+	"database/sql"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"strings"
+	"testing"
+)
+
+func testApp(t *testing.T) (*sql.DB, http.Handler) {
+	t.Helper()
+	db, err := openDatabase(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	return db, newApplication(db).routes()
+}
+
+func get(t *testing.T, handler http.Handler, target string) string {
+	t.Helper()
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, target, nil))
+	if recorder.Code != http.StatusOK && recorder.Code != http.StatusSeeOther {
+		t.Fatalf("GET %s: unexpected status %d", target, recorder.Code)
+	}
+	return recorder.Body.String()
+}
+
+// insert adds a location directly to the database, past the application,
+// the way the weather institute's other systems do.
+func insert(t *testing.T, db *sql.DB, name string) int64 {
+	t.Helper()
+	result, err := db.Exec("INSERT INTO location (name, latitude, longitude) VALUES (?, 60.2, 24.9)", name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := result.LastInsertId()
+	return id
+}
+
+func TestListIsCached(t *testing.T) {
+	db, handler := testApp(t)
+	insert(t, db, "Kumpula")
+	if body := get(t, handler, "/locations"); !strings.Contains(body, "Kumpula") {
+		t.Fatal("the list should show Kumpula")
+	}
+	insert(t, db, "Otaniemi")
+	if body := get(t, handler, "/locations"); strings.Contains(body, "Otaniemi") {
+		t.Error("the list should come from the cache: a location added directly to the database should not show up yet")
+	}
+}
+
+func TestSingleLocationIsCached(t *testing.T) {
+	db, handler := testApp(t)
+	id := insert(t, db, "Kumpula")
+	target := fmt.Sprintf("/locations/%d", id)
+	if body := get(t, handler, target); !strings.Contains(body, "<h2>Kumpula</h2>") {
+		t.Fatal("the page should show Kumpula")
+	}
+	db.Exec("UPDATE location SET name = 'Porkkana' WHERE id = ?", id)
+	if body := get(t, handler, target); !strings.Contains(body, "<h2>Kumpula</h2>") {
+		t.Error("the location should come from the cache: a change made directly in the database should not show up yet")
+	}
+}
+
+func TestAddingALocationEmptiesTheCache(t *testing.T) {
+	db, handler := testApp(t)
+	insert(t, db, "Kumpula")
+	get(t, handler, "/locations")
+	insert(t, db, "Otaniemi")
+
+	form := url.Values{"name": {"Bamboo Forest"}, "latitude": {"35.0"}, "longitude": {"135.6"}}
+	request := httptest.NewRequest(http.MethodPost, "/locations", strings.NewReader(form.Encode()))
+	request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusSeeOther {
+		t.Fatalf("POST /locations should redirect, was %d", recorder.Code)
+	}
+
+	body := get(t, handler, "/locations")
+	if !strings.Contains(body, "Bamboo Forest") || !strings.Contains(body, "Otaniemi") {
+		t.Error("after adding a location, the cache should be emptied, so the list shows every location in the database")
+	}
+}
+
+func TestFlushCaches(t *testing.T) {
+	db, handler := testApp(t)
+	id := insert(t, db, "Kumpula")
+	get(t, handler, "/locations")
+	get(t, handler, fmt.Sprintf("/locations/%d", id))
+	insert(t, db, "Otaniemi")
+	db.Exec("UPDATE location SET name = 'Kumpula campus' WHERE id = ?", id)
+
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/flushcaches", nil))
+	if recorder.Code != http.StatusSeeOther || recorder.Header().Get("Location") != "/locations" {
+		t.Fatalf("GET /flushcaches should empty the cache and redirect to /locations, got %d %q", recorder.Code, recorder.Header().Get("Location"))
+	}
+	if body := get(t, handler, "/locations"); !strings.Contains(body, "Otaniemi") {
+		t.Error("after /flushcaches, the list should be read from the database again")
+	}
+	if body := get(t, handler, fmt.Sprintf("/locations/%d", id)); !strings.Contains(body, "Kumpula campus") {
+		t.Error("after /flushcaches, single locations should be read from the database again")
+	}
+}
+
+func TestNameIsSafeInsideTheScript(t *testing.T) {
+	db, handler := testApp(t)
+	id := insert(t, db, `</script><script>alert("x")</script>`)
+	body := get(t, handler, fmt.Sprintf("/locations/%d", id))
+	if strings.Contains(body, `<script>alert("x")`) {
+		t.Error("html/template should have escaped the name inside the script")
+	}
+}

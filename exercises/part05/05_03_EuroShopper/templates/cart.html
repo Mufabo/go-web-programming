@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Shopping cart</title>
+    </head>
+    <body>
+        {{template "header"}}
+        <h2>Shopping cart</h2>
+        <ul>
+            {{range .Entries}}
+            <li>
+                <span class="item">{{.Item.Name}}</span> - <span class="count">{{.Count}}</span> units
+                <form action="/cart/items/{{.Item.ID}}" method="post"><input type="submit" value="Add 1"></form>
+            </li>
+            {{end}}
+        </ul>
+        <p><strong>Total <span id="total">{{.Total}}</span> €</strong></p>
+        {{if .Entries}}
+        <h2>Order address</h2>
+        <form action="/orders" method="post">
+            <p><label>Name: <input type="text" name="name"></label></p>
+            <p><label>Address: <input type="text" name="address"></label></p>
+            <input type="submit" value="Place order">
+        </form>
+        {{end}}
+    </body>
+</html>

@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Banks</title>
+    </head>
+    <body>
+        <h1>Banks</h1>
+        <ul>
+            {{range .Banks}}
+            <li><a href="/banks/{{.ID}}">{{.Name}}</a></li>
+            {{end}}
+        </ul>
+        <p>
+            {{if .HasPrev}}<a href="/banks?page={{.Prev}}">Previous page</a>{{end}}
+            Page {{.Page}}
+            {{if .HasNext}}<a href="/banks?page={{.Next}}">Next page</a>{{end}}
+        </p>
+
+        <h2>Create a bank</h2>
+        <form action="/banks" method="post">
+            <input type="text" name="name">
+            <input type="submit" value="Add!">
+        </form>
+        <p><a href="/">Home</a></p>
+    </body>
+</html>

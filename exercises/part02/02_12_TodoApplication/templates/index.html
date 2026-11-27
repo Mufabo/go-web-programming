@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Todo Application</title>
+    </head>
+    <body>
+        <h1>Todo Application</h1>
+        <table>
+            <tr>
+                <th>Task name</th>
+            </tr>
+            {{range .}}
+            <tr>
+                <td><a href="/{{.ID}}">{{.Name}}</a></td>
+            </tr>
+            {{end}}
+        </table>
+
+        <h2>Add a task</h2>
+        <form action="/" method="post">
+            <label>Name: <input type="text" name="name"></label>
+            <input type="submit" value="Add!">
+        </form>
+    </body>
+</html>

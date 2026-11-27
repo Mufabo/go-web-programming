@@ -1,0 +1,15 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Names and addresses</title>
+    </head>
+    <body>
+        <h1>Names and addresses</h1>
+        <ul>
+            {{range .}}
+            <li>{{.FirstName}} {{.LastName}}: {{.Address.Street}}</li>
+            {{end}}
+        </ul>
+    </body>
+</html>

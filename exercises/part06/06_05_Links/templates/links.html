@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Links</title>
+    </head>
+    <body>
+        <main>
+            <h2>Links</h2>
+            <ul>
+                {{range .}}
+                <li>
+                    <strong><a href="{{.URL}}">{{.Title}}</a></strong>
+                    <p>{{.Description}}</p>
+                </li>
+                {{end}}
+            </ul>
+            <section>
+                <h2>Add a new link</h2>
+                <form action="/links" method="post">
+                    <p><label>Title: <input type="text" name="title"></label></p>
+                    <p><label>Description: <textarea name="description"></textarea></label></p>
+                    <p><label>URL: <input type="text" name="url"></label></p>
+                    <input type="submit" value="Submit!">
+                </form>
+            </section>
+        </main>
+    </body>
+</html>

@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>{{.Name}}</title>
+        <!-- Leaflet is a JavaScript library for maps, see https://leafletjs.com/ -->
+        <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+        <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+        <style>#map { width: 400px; height: 400px; }</style>
+    </head>
+    <body>
+        <p><a href="/locations">All locations</a></p>
+        <h2>{{.Name}}</h2>
+        <p>{{.Latitude}}, {{.Longitude}}</p>
+        <div id="map"></div>
+        <script>
+            // html/template knows these values go into JavaScript, and
+            // writes them as JavaScript values: numbers stay numbers,
+            // and the name becomes a safely quoted string.
+            const lat = {{.Latitude}};
+            const lon = {{.Longitude}};
+            const name = {{.Name}};
+
+            const map = L.map("map").setView([lat, lon], 13);
+            L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                attribution: "&copy; OpenStreetMap contributors",
+                maxZoom: 18,
+            }).addTo(map);
+            const marker = L.marker([lat, lon]).addTo(map);
+            const label = document.createElement("b");
+            label.textContent = name;
+            marker.bindPopup(label).openPopup();
+        </script>
+    </body>
+</html>

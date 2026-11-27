@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>{{.Name}}</title>
+    </head>
+    <body>
+        <h1>{{.Name}}</h1>
+        <p>Branches:</p>
+        <ul>
+            {{range .Branches}}
+            <li>{{.Address}}</li>
+            {{else}}
+            <li>No branches yet.</li>
+            {{end}}
+        </ul>
+
+        <h2>Create a branch</h2>
+        <form action="/banks/{{.ID}}/branches" method="post">
+            <input type="text" name="address">
+            <input type="submit" value="Add!">
+        </form>
+        <p><a href="/banks">All banks</a></p>
+    </body>
+</html>

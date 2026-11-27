@@ -1,0 +1,85 @@
+name: Build and publish the book
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag to create (for example v1.0.0). Leave empty to only build."
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  exercises:
+    name: Check exercise templates
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: exercises/go.mod
+          cache-dependency-path: exercises/go.sum
+
+      - name: gofmt, go vet, compile all packages and tests
+        run: bash scripts/check-exercises.sh
+
+  epub:
+    name: Build EPUB
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0   # git describe needs the tags
+
+      - name: Install pandoc
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends pandoc
+
+      - name: Build EPUB
+        env:
+          VERSION: ${{ inputs.version || github.ref_name }}
+        run: bash scripts/build-epub.sh
+
+      - name: Upload EPUB as workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: go-web-programming-epub
+          path: dist/go-web-programming.epub
+          if-no-files-found: error
+
+      # Every push to main refreshes a rolling "latest" pre-release, so the
+      # newest build of the book always has a stable download link.
+      - name: Publish rolling "latest" pre-release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --cleanup-tag --yes || true
+          gh release create latest dist/go-web-programming.epub \
+            --target "$GITHUB_SHA" \
+            --prerelease \
+            --title "Web Server Programming with Go (latest build)" \
+            --notes "Automatic build of commit $GITHUB_SHA. For a stable edition, download a versioned release."
+
+      # Pushing a v* tag (or running the workflow by hand with a version)
+      # creates a versioned release with the EPUB attached.
+      - name: Publish versioned release
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.version != ''
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ inputs.version || github.ref_name }}
+          name: Web Server Programming with Go ${{ inputs.version || github.ref_name }}
+          files: dist/go-web-programming.epub
+          generate_release_notes: true

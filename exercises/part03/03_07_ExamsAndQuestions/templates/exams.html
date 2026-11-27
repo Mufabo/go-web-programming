@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Exams</title>
+    </head>
+    <body>
+        {{template "header"}}
+        <h1>Exam list</h1>
+        <ul>
+            {{range .}}
+            <li><a href="/exams/{{.ID}}">{{.Subject}} {{.Date.Format "2006-01-02"}}</a></li>
+            {{end}}
+        </ul>
+
+        <h1>Add an exam</h1>
+        <form action="/exams" method="post">
+            <p><label>Subject: <input type="text" name="subject"></label></p>
+            <p><label>Date: <input type="date" name="examDate"></label></p>
+            <input type="submit" value="Add">
+        </form>
+    </body>
+</html>

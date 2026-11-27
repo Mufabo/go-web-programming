@@ -1,0 +1,25 @@
+// Example 3.0: Bank System
+//
+// The example application of Chapter 3. It is not an exercise: run it,
+// read it, and change it as you like.
+//
+// Run with:  go run .   and open http://localhost:8080 in your browser.
+// Test with: go test
+package main
+
+import (
+	"log"
+	"net/http"
+)
+
+func main() {
+	db, err := openDatabase("database.db")
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer db.Close()
+
+	app := newApplication(db)
+	log.Println("Listening on http://localhost:8080")
+	log.Fatal(http.ListenAndServe(":8080", app.routes()))
+}

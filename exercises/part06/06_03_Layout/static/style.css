@@ -1,0 +1,6 @@
+/* Your own styles. Bootstrap is loaded first, so these can refine it. */
+.cell {
+    padding: 10px;
+    background-color: #eef;
+    border: 1px solid #fff;
+}

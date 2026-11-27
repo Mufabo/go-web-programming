@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Jokes</title>
+    </head>
+    <body>
+        <h1>Jokes</h1>
+        <em>{{.Joke.Text}}</em>
+        {{if .Vote.Down}}<p>This was poor, n=<span class="down">{{.Vote.Down}}</span></p>{{end}}
+        {{if .Vote.Up}}<p>This was good, n=<span class="up">{{.Vote.Up}}</span></p>{{end}}
+
+        <form method="post" action="/jokes/{{.Joke.ID}}/vote">
+            <input type="hidden" name="value" value="down">
+            <input type="submit" value="This was a bad one :(">
+        </form>
+        <form method="post" action="/jokes/{{.Joke.ID}}/vote">
+            <input type="hidden" name="value" value="up">
+            <input type="submit" value="This was a good one :)">
+        </form>
+    </body>
+</html>

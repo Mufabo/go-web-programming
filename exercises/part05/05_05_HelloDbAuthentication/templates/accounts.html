@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Accounts</title>
+    </head>
+    <body>
+        <h2>Accounts</h2>
+        <ol>
+            {{range .}}<li>{{.}}</li>{{end}}
+        </ol>
+        <form action="/accounts" method="post">
+            <label>Username: <input type="text" name="username"></label>
+            <label>Password: <input type="password" name="password"></label>
+            <input type="submit" value="Add new account!">
+        </form>
+        <p><a href="/messages">Messages</a></p>
+    </body>
+</html>

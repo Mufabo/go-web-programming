@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Movies</title>
+    </head>
+    <body>
+        <h1>Movies</h1>
+        <h2>Add new movie</h2>
+        <form action="/movies" method="post">
+            <label>Name: <input type="text" name="name" id="name"></label><br>
+            <label>Length: <input type="text" name="lengthInMinutes" id="lengthInMinutes"></label><br>
+            <input type="submit" value="Add">
+        </form>
+
+        <h2>Current movies</h2>
+        <ol>
+            {{range .}}
+            <li>
+                {{.Name}} ({{.Minutes}} min)
+                <form action="/movies/{{.ID}}/delete" method="post">
+                    <input type="submit" value="Remove" id="remove-movie-{{.ID}}">
+                </form>
+                Actors:
+                <ul>
+                    {{range .Actors}}<li>{{.Name}}</li>{{end}}
+                </ul>
+            </li>
+            {{end}}
+        </ol>
+        <p><a href="/actors">Actors</a></p>
+    </body>
+</html>

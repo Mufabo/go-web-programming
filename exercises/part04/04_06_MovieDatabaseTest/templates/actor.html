@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>{{.Actor.Name}}</title>
+    </head>
+    <body>
+        <h1>Actor {{.Actor.Name}}</h1>
+        <h2>Movies</h2>
+        <ul>
+            {{range .Actor.Movies}}<li>{{.Name}}</li>{{end}}
+        </ul>
+        {{if .Movies}}
+        <h2>Assign to movie</h2>
+        <form action="/actors/{{.Actor.ID}}/movies" method="post">
+            <select name="movieId">
+                {{range .Movies}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+            </select>
+            <input type="submit" value="Assign" id="add-to-movie">
+        </form>
+        {{end}}
+        <p><a href="/actors">Actors</a></p>
+    </body>
+</html>

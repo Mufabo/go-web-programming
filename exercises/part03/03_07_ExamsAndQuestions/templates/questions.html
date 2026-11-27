@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Questions</title>
+    </head>
+    <body>
+        {{template "header"}}
+        <h1>Question list</h1>
+        <ul>
+            {{range .}}
+            <li>{{.Title}} <pre>{{.Content}}</pre></li>
+            {{end}}
+        </ul>
+
+        <h1>Add a question</h1>
+        <form action="/questions" method="post">
+            <p><label>Title: <input type="text" name="title"></label></p>
+            <p><label>Content: <textarea name="content"></textarea></label></p>
+            <input type="submit" value="Add">
+        </form>
+    </body>
+</html>

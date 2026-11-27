@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Items</title>
+    </head>
+    <body>
+        {{template "header"}}
+        <h1>Items</h1>
+        <ul>
+            {{range .}}
+            <li>
+                {{.Name}} ({{.Price}} €)
+                <form action="/cart/items/{{.ID}}" method="post">
+                    <input type="submit" value="Add to cart">
+                </form>
+            </li>
+            {{end}}
+        </ul>
+    </body>
+</html>

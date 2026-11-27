@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Accounts</title>
+    </head>
+    <body>
+        <h1>Accounts</h1>
+        <ul>
+            {{range .Accounts}}
+            <li><a href="/accounts/{{.ID}}">Account {{.ID}}</a>, {{.BankName}},
+                balance {{.Balance}}, owners: {{.OwnerCount}}</li>
+            {{end}}
+        </ul>
+
+        <h2>Open an account</h2>
+        <form action="/accounts" method="post">
+            <select name="bankId">
+                {{range .Banks}}<option value="{{.ID}}">{{.Name}}</option>{{end}}
+            </select>
+            <input type="submit" value="Add!">
+        </form>
+        <p><a href="/">Home</a></p>
+    </body>
+</html>

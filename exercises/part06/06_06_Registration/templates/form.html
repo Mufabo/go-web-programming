@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Le Dance Signup</title>
+    </head>
+    <body>
+        <h1>Sign up for Le Dance!</h1>
+        <form action="/registrations" method="post" novalidate>
+            <table>
+                <tr>
+                    <td><label for="name">Name:</label></td>
+                    <td><input type="text" id="name" name="name" value="{{.Values.Name}}"></td>
+                    {{with .Errors.name}}<td class="error" id="name-error">{{.}}</td>{{end}}
+                </tr>
+                <tr>
+                    <td><label for="address">Address:</label></td>
+                    <td><input type="text" id="address" name="address" value="{{.Values.Address}}"></td>
+                    {{with .Errors.address}}<td class="error" id="address-error">{{.}}</td>{{end}}
+                </tr>
+                <tr>
+                    <td><label for="email">Email:</label></td>
+                    <td><input type="email" id="email" name="email" value="{{.Values.Email}}"></td>
+                    {{with .Errors.email}}<td class="error" id="email-error">{{.}}</td>{{end}}
+                </tr>
+                <tr>
+                    <td><button type="submit">Submit</button></td>
+                </tr>
+            </table>
+        </form>
+    </body>
+</html>

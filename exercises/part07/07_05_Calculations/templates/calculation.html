@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Calculation {{.ID}}</title>
+        {{if eq .Status "PROCESSING"}}
+        <!-- Ask the browser to load the page again in a second. -->
+        <meta http-equiv="refresh" content="1">
+        {{end}}
+    </head>
+    <body>
+        <p><a href="/calculations">All calculations</a></p>
+        <h2>Calculation {{.ID}}</h2>
+        <p>Numbers: {{.Content}}</p>
+        <p>Status: <span id="status">{{.Status}}</span></p>
+        {{if eq .Status "DONE"}}<p>Result: <span id="result">{{.Result}}</span></p>{{end}}
+    </body>
+</html>

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Airports</title>
+    </head>
+    <body>
+        <h1>Airports</h1>
+
+        <h2>Add new airport</h2>
+        <form action="/airports" method="post">
+            <label>Name: <input type="text" name="name"></label><br>
+            <label>Identifier: <input type="text" name="identifier"></label><br>
+            <input type="submit" value="Add">
+        </form>
+
+        <h2>Current airports</h2>
+        <ol>
+            {{range .}}
+            <li>
+                {{.Name}} ({{.Identifier}})<br>
+                Aircraft:
+                <ul>
+                    {{range .Aircraft}}
+                    <li>{{.Name}}</li>
+                    {{end}}
+                </ul>
+            </li>
+            {{end}}
+        </ol>
+        <p><a href="/aircraft">Aircraft</a></p>
+    </body>
+</html>

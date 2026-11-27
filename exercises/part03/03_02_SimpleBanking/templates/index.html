@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Clients and their accounts</title>
+    </head>
+    <body>
+        <h1>Simple Banking</h1>
+        <table>
+            <thead>
+                <tr>
+                    <th>Client name</th>
+                    <th>Account IBAN</th>
+                    <th>Balance</th>
+                </tr>
+            </thead>
+            <tbody>
+                {{range .}}
+                <tr>
+                    <td>{{.ClientName}}</td>
+                    <td>{{.IBAN}}</td>
+                    <td>{{.Balance}}</td>
+                </tr>
+                {{end}}
+            </tbody>
+        </table>
+
+        <h2>Add an account to a client</h2>
+        <p>If the client or the account does not exist, it will be created.</p>
+        <form action="/" method="post">
+            <label>Client name: <input type="text" name="name"></label><br>
+            <label>Account IBAN: <input type="text" name="iban"></label><br>
+            <input type="submit" value="Add!">
+        </form>
+    </body>
+</html>

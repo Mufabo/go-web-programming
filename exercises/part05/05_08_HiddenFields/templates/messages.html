@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Messages</title>
+    </head>
+    <body>
+        <h2>Messages &mdash; <span id="username">{{.Username}}</span></h2>
+        <form action="/logout" method="post">
+            <input type="submit" name="logout" value="Log out">
+        </form>
+        <ol>
+            {{range .Messages}}<li>{{.}}</li>{{end}}
+        </ol>
+
+        <!-- Only users with the POSTER authority should see this form -->
+        <form action="/messages" method="post">
+            <input type="text" name="content">
+            <input type="submit" value="Pow!">
+        </form>
+    </body>
+</html>

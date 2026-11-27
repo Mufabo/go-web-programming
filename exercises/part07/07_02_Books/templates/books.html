@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Books</title>
+        <script src="/static/books.js" defer></script>
+    </head>
+    <body>
+        <h1>A random book!</h1>
+        <table>
+            <tr><td>Title:</td><td id="title">NA</td></tr>
+            <tr><td>Author:</td><td id="author">NA</td></tr>
+            <tr><td>Pages:</td><td id="pages">NA</td></tr>
+        </table>
+        <button type="button" id="random">Get a new book</button>
+
+        <h2>Add a new book</h2>
+        <form action="/books" method="post">
+            <p><label>Title: <input type="text" name="title"></label></p>
+            <p><label>Author: <input type="text" name="author"></label></p>
+            <p><label>Number of pages: <input type="number" name="pages"></label></p>
+            <input type="submit" value="Add">
+        </form>
+    </body>
+</html>

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Aircraft</title>
+    </head>
+    <body>
+        <h1>Aircraft</h1>
+
+        <h2>Add new aircraft</h2>
+        <form action="/aircraft" method="post">
+            <label>Name: <input type="text" name="name"></label>
+            <input type="submit" value="Add">
+        </form>
+
+        <h2>Current aircraft</h2>
+        <ol>
+            {{range .Aircraft}}
+            <li>
+                {{.Name}}
+                {{if .Airport}}
+                at <span class="airport">{{.Airport.Name}}</span>
+                {{else}}
+                &mdash; Unassigned. Assign to:
+                <form action="/aircraft/{{.ID}}/airport" method="post">
+                    <select name="airportId">
+                        {{range $.Airports}}
+                        <option value="{{.ID}}">{{.Name}}</option>
+                        {{end}}
+                    </select>
+                    <input type="submit" value="Assign">
+                </form>
+                {{end}}
+            </li>
+            {{end}}
+        </ol>
+        <p><a href="/airports">Airports</a></p>
+    </body>
+</html>

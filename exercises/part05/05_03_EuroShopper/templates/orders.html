@@ -1,0 +1,14 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Orders</title>
+    </head>
+    <body>
+        {{template "header"}}
+        <h2>Past orders sent to...</h2>
+        <ul>
+            {{range .}}<li>{{.Name}}</li>{{end}}
+        </ul>
+    </body>
+</html>

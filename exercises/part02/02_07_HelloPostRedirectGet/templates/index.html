@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Post-it Notes!</title>
+    </head>
+    <body>
+        <h1>Post-it Notes!</h1>
+        <ul>
+            {{range .}}
+            <li>{{.}}</li>
+            {{end}}
+        </ul>
+
+        <h2>Add note</h2>
+        <form action="/" method="post">
+            <input type="text" name="data">
+            <input type="submit" value="Click!">
+        </form>
+    </body>
+</html>

@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Actors</title>
+    </head>
+    <body>
+        <h1>Actors</h1>
+        <h2>Add new actor</h2>
+        <form action="/actors" method="post">
+            <label>Name: <input type="text" name="name" id="name"></label>
+            <input type="submit" value="Add">
+        </form>
+
+        <h2>Existing actors</h2>
+        <ol>
+            {{range .}}
+            <li>
+                <a href="/actors/{{.ID}}">{{.Name}}</a>
+                <form action="/actors/{{.ID}}/delete" method="post">
+                    <input type="submit" value="Remove" id="remove-{{.ID}}">
+                </form>
+                Known for:
+                <ul>
+                    {{range .Movies}}<li>{{.Name}}</li>{{end}}
+                </ul>
+            </li>
+            {{end}}
+        </ol>
+        <p><a href="/movies">Movies</a></p>
+    </body>
+</html>

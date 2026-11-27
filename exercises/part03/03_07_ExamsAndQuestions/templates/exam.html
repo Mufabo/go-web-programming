@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Exam</title>
+    </head>
+    <body>
+        {{template "header"}}
+        <h1>{{.Exam.Subject}} {{.Exam.Date.Format "2006-01-02"}}</h1>
+
+        <h2>Questions</h2>
+        {{range .Exam.Questions}}
+        <section>
+            <h3>{{.Title}}</h3>
+            <pre>{{.Content}}</pre>
+        </section>
+        {{else}}
+        <p>This exam has no questions yet.</p>
+        {{end}}
+
+        <h2>Add an existing question to the exam</h2>
+        <ul>
+            {{range .Questions}}
+            <li>
+                {{.Title}}
+                <form action="/exams/{{$.Exam.ID}}/questions/{{.ID}}" method="post">
+                    <input type="submit" value="Add">
+                </form>
+            </li>
+            {{end}}
+        </ul>
+    </body>
+</html>

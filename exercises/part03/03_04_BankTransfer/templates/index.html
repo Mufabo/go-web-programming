@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Bank transfer</title>
+    </head>
+    <body>
+        <h1>Accounts and balances</h1>
+        <table>
+            <tr>
+                <th>Account</th>
+                <th>Balance</th>
+            </tr>
+            {{range .}}
+            <tr>
+                <td>{{.IBAN}}</td>
+                <td>{{.Balance}}</td>
+            </tr>
+            {{end}}
+        </table>
+
+        <h2>Transfer money</h2>
+        <form action="/" method="post">
+            <label>From:
+                <select name="from">
+                    {{range .}}<option value="{{.IBAN}}">{{.IBAN}}</option>{{end}}
+                </select>
+            </label><br>
+            <label>To:
+                <select name="to">
+                    {{range .}}<option value="{{.IBAN}}">{{.IBAN}}</option>{{end}}
+                </select>
+            </label><br>
+            <label>Amount: <input type="number" name="amount"></label><br>
+            <input type="submit" value="Transfer!">
+        </form>
+    </body>
+</html>

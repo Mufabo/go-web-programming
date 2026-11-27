@@ -1,0 +1,12 @@
+body { font-family: Georgia, "Times New Roman", serif; line-height: 1.5; }
+h1, h2, h3, h4 { font-family: "Helvetica Neue", Arial, sans-serif; line-height: 1.25; }
+h1 { margin-top: 0; border-bottom: 2px solid #00758d; padding-bottom: .2em; }
+h3[id^="exercise"] { color: #005466; }
+code { font-family: "DejaVu Sans Mono", Consolas, monospace; font-size: .9em; }
+pre { background: #f3f8f9; border-left: 3px solid #00add8; padding: .5em .8em;
+      white-space: pre-wrap; font-size: .85em; }
+blockquote { border-left: 4px solid #c9a227; margin-left: 0; padding-left: 1em;
+             background: #fffbea; }
+table { border-collapse: collapse; margin: 1em 0; }
+th, td { border: 1px solid #aaa; padding: .25em .6em; }
+th { background: #e6f5f8; }

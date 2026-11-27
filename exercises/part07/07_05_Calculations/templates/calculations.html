@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Calculations</title>
+    </head>
+    <body>
+        <h3>New calculation</h3>
+        <form action="/calculations" method="post">
+            <p><label>Numbers to add up, separated by spaces:
+                <input type="text" name="content" value="1 2 3"></label></p>
+            <input type="submit" value="Calculate">
+        </form>
+
+        <h3>Calculations</h3>
+        <ul>
+            {{range .}}<li><a href="/calculations/{{.ID}}">{{.Content}}</a>: {{.Status}}{{if eq .Status "DONE"}} = {{.Result}}{{end}}</li>{{end}}
+        </ul>
+    </body>
+</html>

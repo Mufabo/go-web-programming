@@ -1,0 +1,35 @@
+package main
+
+import (
+	"database/sql"
+
+	_ "modernc.org/sqlite" // registers the "sqlite" driver with database/sql
+)
+
+// schema creates the tables the application needs, unless they exist already.
+const schema = `
+CREATE TABLE IF NOT EXISTS person (
+	id   INTEGER PRIMARY KEY,
+	name TEXT NOT NULL
+);`
+
+// openDatabase opens the SQLite database in the file at path, creating the
+// file if needed, and makes sure that the tables exist. The path ":memory:"
+// gives a database that lives only in memory; the tests use it.
+func openDatabase(path string) (*sql.DB, error) {
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return nil, err
+	}
+
+	// SQLite lets only one connection write at a time, and every new
+	// connection to ":memory:" would see a different, empty database.
+	// One shared connection avoids both problems.
+	db.SetMaxOpenConns(1)
+
+	if _, err := db.Exec(schema); err != nil {
+		db.Close()
+		return nil, err
+	}
+	return db, nil
+}

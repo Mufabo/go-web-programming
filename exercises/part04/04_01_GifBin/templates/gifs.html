@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>GifBin</title>
+    </head>
+    <body>
+        <h2>GifBin ({{.Count}} images)</h2>
+        {{if .Current}}
+        <div><img src="/gifs/{{.Current}}/content" alt="GIF number {{.Current}}"></div>
+        {{end}}
+        {{if .Previous}}
+        <div><a href="/gifs/{{.Previous}}">Previous</a></div>
+        {{end}}
+        {{if .Next}}
+        <div><a href="/gifs/{{.Next}}">Next</a></div>
+        {{end}}
+
+        <h2>Add new content</h2>
+        <form method="post" action="/gifs" enctype="multipart/form-data">
+            <input type="file" name="file" accept="image/gif">
+            <input type="submit" value="Add!">
+        </form>
+    </body>
+</html>
