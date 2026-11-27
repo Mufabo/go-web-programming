@@ -63,11 +63,13 @@ func openDatabase(path string) (*sql.DB, error) {
 	// One shared connection avoids both problems.
 	db.SetMaxOpenConns(1)
 
-	if _, err := db.Exec(schema); err != nil {
+	// Check first: the schema below also inserts rows, and a database that
+	// is going to be refused must be left exactly as it was.
+	if err := checkSchema(db); err != nil {
 		db.Close()
 		return nil, err
 	}
-	if err := checkSchema(db); err != nil {
+	if _, err := db.Exec(schema); err != nil {
 		db.Close()
 		return nil, err
 	}
@@ -79,10 +81,15 @@ func openDatabase(path string) (*sql.DB, error) {
 // existing table as it is, so such a table would still have the old, looser
 // check on the balance. A real application would migrate the table; the
 // data of this example is disposable, so it asks you to start over.
+//
+// checkSchema only reads. A database without an account table is new, and
+// passes: the schema creates the table with the current check.
 func checkSchema(db *sql.DB) error {
 	var definition string
 	err := db.QueryRow("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'account'").Scan(&definition)
-	if err != nil {
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	} else if err != nil {
 		return err
 	}
 	if !strings.Contains(definition, balanceCheck) {

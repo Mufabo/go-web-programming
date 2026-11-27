@@ -164,6 +164,20 @@ func TestOutdatedDatabaseIsRefused(t *testing.T) {
 		t.Error("openDatabase should refuse a database whose account table has the old balance check")
 	}
 
+	// The refused database must be left as it was: no new tables, no demo rows.
+	old, err = sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer old.Close()
+	var tables int
+	if err := old.QueryRow("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'").Scan(&tables); err != nil {
+		t.Fatal(err)
+	}
+	if tables != 1 {
+		t.Errorf("refusing a database should not change it, but it now has %d tables instead of 1", tables)
+	}
+
 	// A database made by this version opens again without complaint.
 	current := filepath.Join(t.TempDir(), "database.db")
 	for range 2 {
