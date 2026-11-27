@@ -1,0 +1,35 @@
+{
+  "name": "Web Server Programming with Go",
+  "build": {
+    "dockerfile": "Dockerfile",
+    // The repository root, so that the Dockerfile can copy the exercises
+    // and download their modules while the image is built.
+    "context": ".."
+  },
+  "remoteUser": "dev",
+  // The exercise servers listen on port 8080; the profiler of Chapter 7 on 6060.
+  "forwardPorts": [8080, 6060],
+  "portsAttributes": {
+    "8080": { "label": "Exercise server", "onAutoForward": "openBrowser" },
+    "6060": { "label": "pprof", "onAutoForward": "silent" }
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "golang.go",
+        "qwtel.sqlite-viewer",
+        "yzhang.markdown-all-in-one"
+      ],
+      "settings": {
+        "go.toolsManagement.autoUpdate": false,
+        "go.useLanguageServer": true,
+        "gopls": {
+          "build.directoryFilters": ["-dist"]
+        },
+        "[go]": {
+          "editor.formatOnSave": true
+        }
+      }
+    }
+  }
+}

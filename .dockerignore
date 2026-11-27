@@ -1,0 +1,5 @@
+# The devcontainer image only needs the exercises (see .devcontainer/Dockerfile).
+.git
+dist
+**/*.db
+**/*.sqlite

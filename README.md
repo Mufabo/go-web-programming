@@ -35,6 +35,19 @@ To check that all templates are formatted, pass `go vet` and compile (including 
 bash scripts/check-exercises.sh
 ```
 
+## Dev container
+
+[`.devcontainer/`](.devcontainer) defines a ready-made environment: Go 1.27 with gopls, Delve and govulncheck, `sqlite3`, and pandoc. The image downloads the exercise module's dependencies and compiles every exercise once, so `go test` and `go run .` work at once, even offline. Open the repository in VS Code with the Dev Containers extension and choose *Reopen in Container*, or start a GitHub Codespace. Port 8080 (the exercise servers) and 6060 (pprof, Chapter 7) are forwarded.
+
+The image can also be used without an editor:
+
+```
+docker build -f .devcontainer/Dockerfile -t go-web-dev .
+docker run --rm -it -p 8080:8080 -v "$PWD":/workspaces/go-web-programming -w /workspaces/go-web-programming go-web-dev
+```
+
+An exercise server inside the container must then listen on all interfaces, which `:8080` already does.
+
 ## Building the book
 
 The book is built into an EPUB with [pandoc](https://pandoc.org/):

@@ -70,6 +70,8 @@ The exercise module declares `go 1.27`. If your installed Go is older but at lea
 
 Later chapters also use SQLite. You do not need to install it: the book uses a Go driver that includes SQLite as pure Go code, which `go` downloads like any other dependency.
 
+**Or: a dev container.** If you would rather not install anything, the repository includes a [dev container](https://containers.dev/) in `.devcontainer/`: Go 1.27 with gopls, Delve and govulncheck, the `sqlite3` tool, and pandoc, with every exercise's dependencies downloaded and compiled in advance. With Docker installed, open the repository in Visual Studio Code and choose *Reopen in Container*, or open it in GitHub Codespaces, which needs only a browser. The exercise servers listen on port 8080 inside the container, and the editor forwards the port, so `http://localhost:8080` works in your own browser as usual.
+
 ## The exercises
 
 Every exercise has a starter folder in the `exercises` directory, named after the exercise in the original course. For example, the template of Exercise 1.5 is `exercises/part01/01_05_HelloPath`. All exercises belong to one Go module (`exercises/go.mod`), and each exercise is its own `main` package.
