@@ -45,12 +45,28 @@ func openDatabase(path string) (*sql.DB, error) {
 		return nil, err
 	}
 	if count == 0 {
-		if _, err := db.Exec(seed); err != nil {
+		if err := loadSeed(db); err != nil {
 			db.Close()
 			return nil, err
 		}
 	}
 	return db, nil
+}
+
+// loadSeed runs seed.sql in one transaction. That is much faster than
+// committing each of its 1200 INSERTs separately, and if the program is
+// stopped halfway, the database stays empty instead of half filled -- so
+// the next start loads the data again.
+func loadSeed(db *sql.DB) error {
+	tx, err := db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.Exec(seed); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // queryLogger wraps a *sql.DB. Every query that goes through its Query,

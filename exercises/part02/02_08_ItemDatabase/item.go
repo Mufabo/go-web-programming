@@ -35,6 +35,6 @@ func (repo *itemRepository) FindAll() ([]Item, error) {
 }
 
 // Write a method Save here that inserts a new item with the given name
-// into the table, for example:
+// into the table, like the Save method of the chapter's personRepository:
 //
-//	func (repo *itemRepository) Save(name string) (Item, error)
+//	func (repo *itemRepository) Save(name string) error

@@ -52,6 +52,10 @@ func TestRedirectsEveryRequest(t *testing.T) {
 		if got := resp.Header.Get("Location"); got != "http://localhost:8080" {
 			t.Errorf("GET %s: Location header should be http://localhost:8080, was %q", path, got)
 		}
+		// ContentLength is -1 when the response has no Content-Length header.
+		if resp.ContentLength != 0 {
+			t.Errorf("GET %s: Content-Length header should be 0, because the response has no body, was %d (-1 means the header is missing)", path, resp.ContentLength)
+		}
 	}
 }
 

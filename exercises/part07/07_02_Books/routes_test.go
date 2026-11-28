@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -41,27 +42,45 @@ func TestRandomBookIsJSON(t *testing.T) {
 
 func TestNoBooksIsNotFound(t *testing.T) {
 	app := newApplication()
+	if code := get(app.routes(), "/books/random").Code; code != http.StatusOK {
+		t.Fatalf("with books, GET /books/random should answer 200, was %d", code)
+	}
 	app.books = nil
 	if code := get(app.routes(), "/books/random").Code; code != http.StatusNotFound {
 		t.Errorf("with no books, GET /books/random should answer 404, was %d", code)
 	}
 }
 
-// Go tests cannot run JavaScript; this checks that the script is written as
-// the exercise asks. Try it in the browser, too.
+// q matches the quote around a JavaScript string: ", ' or `.
+const q = "[\"'`]"
+
+var comments = regexp.MustCompile(`(?s:/\*.*?\*/)|(?m:(^|\s)//.*$)`)
+
+func matches(text, pattern string) bool {
+	return regexp.MustCompile(pattern).MatchString(text)
+}
+
+// Go tests cannot run JavaScript; this reads the script as text and checks
+// that the parts the exercise asks for are in place. Quote style and spacing
+// do not matter. Try it in the browser, too.
 func TestScriptFetchesTheBook(t *testing.T) {
-	script := get(newApplication().routes(), "/static/books.js").Body.String()
-	for _, want := range []string{"fetch(", "/books/random", `getElementById("random").addEventListener("click"`} {
-		if !strings.Contains(script, want) {
-			t.Errorf("books.js should contain %s", want)
+	script := comments.ReplaceAllString(get(newApplication().routes(), "/static/books.js").Body.String(), "$1")
+	for pattern, hint := range map[string]string{
+		`fetch\(\s*` + q + `/books/random` + q:    `fetch the book with fetch("/books/random")`,
+		`\.json\(\s*\)`:                           `read the book from the response with response.json()`,
+		`addEventListener\(\s*` + q + `click` + q: `register a click handler with addEventListener("click", ...)`,
+		`\.textContent\s*=[^=]`:                   `show the values by assigning to textContent`,
+	} {
+		if !matches(script, pattern) {
+			t.Errorf("books.js should %s", hint)
 		}
 	}
-	for _, id := range []string{"title", "author", "pages"} {
-		if !strings.Contains(script, `getElementById("`+id+`").textContent`) {
-			t.Errorf(`books.js should show the %s with document.getElementById("%s").textContent`, id, id)
+	for _, id := range []string{"random", "title", "author", "pages"} {
+		if !matches(script, q+`#?`+id+q) {
+			t.Errorf(`books.js should use the element with the id %q, for example document.getElementById("%s")`, id, id)
 		}
 	}
-	if strings.Contains(script, "innerHTML") {
-		t.Error("do not use innerHTML for data from the server: use textContent")
+	if matches(script, `innerHTML|outerHTML|insertAdjacentHTML|document\.write`) {
+		t.Error("do not write data from the server into the page as HTML: use textContent")
 	}
 }

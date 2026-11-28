@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -64,7 +66,7 @@ func testDatabase(t *testing.T) *sql.DB {
 }
 
 func TestParseCents(t *testing.T) {
-	for input, want := range map[string]Cents{"12": 1200, "12.3": 1230, "12.34": 1234, "0.05": 5} {
+	for input, want := range map[string]Cents{"12": 1200, "12.3": 1230, "12.34": 1234, "0.05": 5, "12.": 1200, " 7 ": 700} {
 		if got, err := parseCents(input); err != nil || got != want {
 			t.Errorf("parseCents(%q) = %v, %v; want %v", input, got, err, want)
 		}
@@ -73,7 +75,8 @@ func TestParseCents(t *testing.T) {
 		t.Errorf("parseCents of the limit = %v, %v; want %v", got, err, maxCents)
 	}
 	// "92233720368547759" times 100 overflows int64 and comes out negative.
-	for _, input := range []string{"", "abc", "1.234", "-5", "1.-5", "1000000000000.01", "92233720368547759", "9223372036854775807"} {
+	// strconv.ParseInt accepts a sign, so "1.+5" must not be read as 1.05.
+	for _, input := range []string{"", "abc", "1.234", "-5", "1.-5", "1.+5", "+12", ".5", "1.5x", "1 2", "1000000000000.01", "92233720368547759", "9223372036854775807"} {
 		if _, err := parseCents(input); err == nil {
 			t.Errorf("parseCents(%q) should fail", input)
 		}
@@ -113,6 +116,78 @@ func TestBankSystem(t *testing.T) {
 	}
 	if body := page(t, handler, "/accounts/2"); !strings.Contains(body, "Balance: 40.25") {
 		t.Error("a failed transfer should not change the balance")
+	}
+}
+
+func TestMissingRowsAreNotServerErrors(t *testing.T) {
+	db := testDatabase(t)
+	handler := newApplication(db).routes()
+	submit(t, handler, "/banks", url.Values{"name": {"Duckburg Savings"}}, "/banks")
+	submit(t, handler, "/accounts", url.Values{"bankId": {"1"}}, "/accounts")
+	submit(t, handler, "/accounts/1/deposit", url.Values{"amount": {"10"}}, "/accounts/1")
+
+	for _, test := range []struct {
+		target string
+		form   url.Values
+		want   int
+	}{
+		// An id in the path that matches nothing is 404 Not Found...
+		{"/banks/999/branches", url.Values{"address": {"1313 Webfoot Walk"}}, http.StatusNotFound},
+		{"/accounts/77/owners/1", url.Values{}, http.StatusNotFound},
+		{"/accounts/1/owners/99", url.Values{}, http.StatusNotFound},
+		{"/accounts/77/deposit", url.Values{"amount": {"1"}}, http.StatusNotFound},
+		{"/accounts/77/transfer", url.Values{"toId": {"1"}, "amount": {"1"}}, http.StatusNotFound},
+		{"/accounts/1/transfer", url.Values{"toId": {"77"}, "amount": {"1"}}, http.StatusNotFound},
+		// ...and a form that cannot be accepted is 400 Bad Request.
+		{"/accounts", url.Values{"bankId": {"999"}}, http.StatusBadRequest},
+		{"/banks/1/branches", url.Values{"address": {"  "}}, http.StatusBadRequest},
+	} {
+		if code := send(handler, http.MethodPost, test.target, test.form).Code; code != test.want {
+			t.Errorf("POST %s with %v: status should be %d, was %d", test.target, test.form, test.want, code)
+		}
+	}
+	// The transfer to a missing account must have rolled back its withdrawal.
+	if body := page(t, handler, "/accounts/1"); !strings.Contains(body, "Balance: 10.00") {
+		t.Error("a transfer to an account that does not exist should not change the balance")
+	}
+}
+
+func TestRepositoryRefusesAmountsThatAreNotPositive(t *testing.T) {
+	db := testDatabase(t)
+	handler := newApplication(db).routes()
+	submit(t, handler, "/banks", url.Values{"name": {"Duckburg Savings"}}, "/banks")
+	submit(t, handler, "/accounts", url.Values{"bankId": {"1"}}, "/accounts")
+	submit(t, handler, "/accounts", url.Values{"bankId": {"1"}}, "/accounts")
+	submit(t, handler, "/accounts/1/deposit", url.Values{"amount": {"10"}}, "/accounts/1")
+
+	// The handlers refuse these amounts already; the repository must not
+	// rely on that. A negative transfer would move money backwards.
+	accounts := &accountRepository{db: db}
+	for _, amount := range []Cents{0, -500} {
+		if err := accounts.Transfer(context.Background(), 2, 1, amount); !errors.Is(err, errInvalidAmount) {
+			t.Errorf("Transfer of %v: error should be errInvalidAmount, was %v", amount, err)
+		}
+		if err := accounts.Deposit(context.Background(), 1, amount); !errors.Is(err, errInvalidAmount) {
+			t.Errorf("Deposit of %v: error should be errInvalidAmount, was %v", amount, err)
+		}
+	}
+	if body := page(t, handler, "/accounts/1"); !strings.Contains(body, "Balance: 10.00") {
+		t.Error("a refused amount should not change the balance")
+	}
+}
+
+func TestHugePageNumberShowsFirstPage(t *testing.T) {
+	db := testDatabase(t)
+	handler := newApplication(db).routes()
+	submit(t, handler, "/banks", url.Values{"name": {"Duckburg Savings"}}, "/banks")
+
+	// page*banksPerPage would overflow; the application falls back to page 0.
+	body := page(t, handler, "/banks?page=9223372036854775807")
+	if !strings.Contains(body, "Page 0") || !strings.Contains(body, "Duckburg Savings") {
+		t.Error("a page number that is far too large should show the first page")
+	}
+	if strings.Contains(body, "page=-") {
+		t.Error("the page links must not contain a negative page number")
 	}
 }
 

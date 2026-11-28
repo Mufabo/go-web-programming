@@ -201,7 +201,7 @@ Inside `header`, the values are then `{{.Title}}` and `{{.User}}`.
 > <html lang="en">
 >     <head><meta charset="UTF-8"><title>{{block "title" .}}My site{{end}}</title></head>
 >     <body>
->         {{template "header"}}
+>         <header><a href="/">My site</a></header>
 >         <main>{{block "content" .}}{{end}}</main>
 >     </body>
 > </html>
@@ -416,7 +416,7 @@ Here is its core. It loops over the fields of the struct, reads the `form` tag o
 v := reflect.ValueOf(dst).Elem() // the struct that dst points to
 for i := range v.NumField() {
 	name := v.Type().Field(i).Tag.Get("form") // e.g. "ssn"
-	value := strings.TrimSpace(r.Form.Get(name))
+	value := strings.TrimSpace(r.PostForm.Get(name)) // the body of the request only
 	if name == "" || value == "" {
 		continue
 	}
@@ -436,7 +436,7 @@ for i := range v.NumField() {
 
 Struct tags are the same mechanism that `encoding/json` uses for JSON, as we will see in the next section. If you need more — nested structs, slices, dates — libraries such as [`github.com/go-playground/form`](https://github.com/go-playground/form) and [`github.com/gorilla/schema`](https://github.com/gorilla/schema) do this job thoroughly.
 
-Reflection is powerful but has a cost: mistakes that the compiler would normally catch, such as a misspelt field, only show up when the program runs. Use it in small, well-tested helpers like this one, not throughout an application.
+Reflection is powerful but has a cost: mistakes that the compiler would normally catch, such as a misspelt field, only show up when the program runs. Our `bindForm` guards against the mistakes it can foresee — it returns an error, rather than panicking, for a destination that is not a pointer to a struct, for a tagged field that is not exported, and for a field type it does not know — but only tests can show that such a helper really works with your types. Use reflection in small, well-tested helpers, not throughout an application.
 
 ### Exercise 6.5: Links
 
@@ -602,7 +602,7 @@ data, err := json.Marshal(Book{ID: 2, Name: "Harry Potter and the Chamber of Sec
 // data is []byte(`{"id":2,"name":"Harry Potter and the Chamber of Secrets"}`)
 ```
 
-Without the tags, the JSON names would be the Go names, `ID` and `Name`. Only exported fields are included. A few more tag options are useful: `json:"note,omitempty"` leaves a field out when it has its zero value, and `json:"-"` never includes it — useful for fields such as a password hash, which must never leave the server.
+Without the tags, the JSON names would be the Go names, `ID` and `Name`. Only exported fields are included. A few more tag options are useful: `json:"note,omitempty"` leaves a field out when it is *empty* — `false`, `0`, a nil pointer, or a string, slice or map of length zero — and `json:"at,omitzero"` (since Go 1.24) when it has its zero value, which is what you want for struct types such as `time.Time`, which `omitempty` never leaves out; `json:"-"` never includes it — useful for fields such as a password hash, which must never leave the server.
 
 One trap catches almost everyone once: a `nil` slice becomes `null` in JSON, not `[]`. A repository that finds no rows typically returns a `nil` slice, so an API that lists nothing would answer `null` — which many clients do not expect. Initialise an empty slice before encoding:
 
@@ -702,7 +702,7 @@ func (app *application) getBook(w http.ResponseWriter, r *http.Request) {
 
 The input of `createBook` is an anonymous struct with only the fields a client may send. Decoding straight into a `Book` would let a client set the `id` too — and in a type with more fields, perhaps something it should never control, such as a role or a price. A separate input type is a simple guard against this *mass assignment* problem.
 
-Go's method patterns in `ServeMux` make REST routes read almost like the table above. A request with a method that a path does not support gets `405 Method Not Allowed` with an `Allow` header automatically.
+Go's method patterns in `ServeMux` make REST routes read almost like the table above. A request with a method that a path does not support gets `405 Method Not Allowed` with an `Allow` header automatically. Those automatic answers — like the `404` for a path that matches no pattern — have a plain-text body, not JSON. An API that promises JSON for every error has to wrap the router in middleware that writes them itself, or register a catch-all pattern `/` whose handler answers with a JSON `404`.
 
 > **Trying an API.** An API without pages is tested with automated tests, and by hand with tools that send HTTP requests. `curl` does it from the command line:
 >
@@ -734,7 +734,7 @@ In this exercise you build a game score service with a REST API for games and th
 - `GET /games/{name}/scores/{id}` returns one score of the game.
 - `DELETE /games/{name}/scores/{id}` deletes the score and returns it.
 
-Requests about a game that does not exist, or a score that does not exist *in that game*, are answered with `404 Not Found`. Every error is answered with a JSON object such as `{"error": "no such game"}`.
+Requests about a game that does not exist, or a score that does not exist *in that game*, are answered with `404 Not Found`. Every error that your handlers report is answered with a JSON object such as `{"error": "no such game"}`. (The router's own answers for an unknown path or a wrong method stay as plain text; that is fine in this exercise.)
 
 This exercise is worth two exercises.
 

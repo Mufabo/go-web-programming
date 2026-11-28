@@ -121,8 +121,10 @@ func (app *application) process(id int) {
 }
 
 // waitForBackgroundWork returns when every calculation that has been
-// started in the background is done. The tests call it; a server that shuts
-// down gracefully would call it too.
+// started in the background is done. The tests call it. A server that shuts
+// down gracefully would call it too, after it has stopped taking new
+// requests: background.Go must not be called while Wait is running on an
+// empty group.
 func (app *application) waitForBackgroundWork() {
 	app.background.Wait()
 }

@@ -88,7 +88,7 @@ and run its tests with
 $ go test
 ```
 
-The tests of an unfinished template fail; when your solution is complete, they pass. Add `-v` to see each test by name. A few exercises — usually the ones about how a page looks — have no tests, and you check them yourself in the browser.
+The tests of an unfinished template fail; when your solution is complete, they pass. Add `-v` to see each test by name. Every exercise has tests, but tests cannot see everything — how a page looks, for instance — so also try each program yourself in the browser.
 
 Most exercises split the program into two files. `main.go` starts the server and usually needs no changes; your work goes into the other file (`routes.go`, `server.go` and so on), as the exercise says. The tests call your code directly, without starting a real server, so you can run them while the program itself is also running.
 

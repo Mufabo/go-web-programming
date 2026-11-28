@@ -121,6 +121,22 @@ func TestClientCanHaveManyAccounts(t *testing.T) {
 func TestAccountReferencesExistingClient(t *testing.T) {
 	db := testDatabase(t)
 	newApplication(db) // the tables exist after openDatabase
+
+	// An account of a client that exists must be accepted. Without this
+	// check, the INSERT below would "fail as it should" simply because the
+	// column client_id is missing.
+	result, err := db.Exec("INSERT INTO client (name) VALUES ('Scrooge')")
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientID, err := result.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO account (iban, balance, client_id) VALUES ('FI98', 0, ?)", clientID); err != nil {
+		t.Fatalf("the account table should have a column client_id, and accept an account of an existing client: %v", err)
+	}
+
 	if _, err := db.Exec("INSERT INTO account (iban, balance, client_id) VALUES ('FI99', 0, 12345)"); err == nil {
 		t.Error("account.client_id should be a foreign key to client: an account for a client that does not exist should be rejected")
 	}

@@ -52,6 +52,11 @@ func (app *application) createAccount(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the username and the password are required", http.StatusBadRequest)
 		return
 	}
+	// bcrypt uses at most 72 bytes of a password, and refuses longer ones.
+	if len(password) > 72 {
+		http.Error(w, "the password may be at most 72 bytes long", http.StatusBadRequest)
+		return
+	}
 	if err := app.users.Create(username, password); err != nil {
 		serverError(w, err)
 		return

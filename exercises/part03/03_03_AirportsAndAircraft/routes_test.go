@@ -150,6 +150,22 @@ func TestAirportPageListsItsAircraft(t *testing.T) {
 
 func TestAircraftReferencesExistingAirport(t *testing.T) {
 	db := testDatabase(t)
+
+	// An aircraft at an airport that exists must be accepted. Without this
+	// check, the INSERT below would "fail as it should" simply because the
+	// column airport_id is missing.
+	result, err := db.Exec("INSERT INTO airport (identifier, name) VALUES ('BAT', 'Batman Airport')")
+	if err != nil {
+		t.Fatal(err)
+	}
+	airportID, err := result.LastInsertId()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec("INSERT INTO aircraft (name, airport_id) VALUES ('HA-L0L', ?)", airportID); err != nil {
+		t.Fatalf("the aircraft table should have a column airport_id, and accept an aircraft at an existing airport: %v", err)
+	}
+
 	if _, err := db.Exec("INSERT INTO aircraft (name, airport_id) VALUES ('X', 12345)"); err == nil {
 		t.Error("aircraft.airport_id should be a foreign key to airport")
 	}

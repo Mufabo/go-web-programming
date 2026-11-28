@@ -53,10 +53,11 @@ func submit(t *testing.T, handler http.Handler, target string, form url.Values, 
 func TestPageHasForm(t *testing.T) {
 	body := page(t, newApplication().routes(), "/")
 	checks := []struct{ pattern, message string }{
-		{`(?is)<form[^>]*method="post"`, "the page should have a <form> whose method is post"},
-		{`(?is)<form[^>]*action="/"`, "the form should be sent to the root path: action=\"/\""},
-		{`(?is)<input[^>]*name="content"`, "the form should have a text field named content"},
-		{`(?is)(<input[^>]*type="submit"|<button)`, "the form should have a button for sending it"},
+		// Attribute values may be written with double quotes, single quotes or no quotes.
+		{`(?is)<form\b[^>]*\smethod\s*=\s*["']?post\b`, "the page should have a <form> whose method is post"},
+		{`(?is)<form\b[^>]*\saction\s*=\s*("/"|'/'|/[\s>])`, "the form should be sent to the root path: action=\"/\""},
+		{`(?is)<(input|textarea)\b[^>]*\sname\s*=\s*["']?content\b`, "the form should have a text field named content"},
+		{`(?is)(<input\b[^>]*\stype\s*=\s*["']?submit\b|<button\b)`, "the form should have a button for sending it"},
 	}
 	for _, check := range checks {
 		if !regexp.MustCompile(check.pattern).MatchString(body) {

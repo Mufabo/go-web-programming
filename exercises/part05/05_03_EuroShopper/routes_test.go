@@ -137,7 +137,9 @@ func TestEveryShopperHasOwnCart(t *testing.T) {
 
 func TestUnknownItemIsNotFound(t *testing.T) {
 	_, handler := testApp(t)
-	if code, _ := newClient(t, handler).post("/cart/items/999", url.Values{}); code != http.StatusNotFound {
+	shopper := newClient(t, handler)
+	addToCart(t, shopper, "1") // an item that exists can be added
+	if code, _ := shopper.post("/cart/items/999", url.Values{}); code != http.StatusNotFound {
 		t.Errorf("adding an item that does not exist should be answered with 404, was %d", code)
 	}
 }
@@ -184,7 +186,10 @@ func TestOrderSavesCartAndEmptiesIt(t *testing.T) {
 
 func TestEmptyCartIsNotOrdered(t *testing.T) {
 	db, handler := testApp(t)
-	newClient(t, handler).post("/orders", url.Values{"name": {"Nobody"}, "address": {"Nowhere"}})
+	code, location := newClient(t, handler).post("/orders", url.Values{"name": {"Nobody"}, "address": {"Nowhere"}})
+	if !isRedirect(code) || location != "/cart" {
+		t.Errorf("POST /orders with an empty cart should redirect back to /cart, got %d %q", code, location)
+	}
 	var n int
 	db.QueryRow("SELECT COUNT(*) FROM product_order").Scan(&n)
 	if n != 0 {

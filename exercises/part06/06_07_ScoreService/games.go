@@ -22,15 +22,17 @@ var errDuplicate = errors.New("already exists")
 type gameRepository struct{ db *sql.DB }
 
 // Create stores a new game, or returns errDuplicate if the name is taken.
+// The check and the insert are one statement, so two requests that create
+// the same game at the same moment cannot both pass the check.
 func (repo *gameRepository) Create(name string) (Game, error) {
-	if _, err := repo.FindByName(name); err == nil {
-		return Game{}, errDuplicate
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return Game{}, err
-	}
-	result, err := repo.db.Exec("INSERT INTO game (name) VALUES (?)", name)
+	result, err := repo.db.Exec("INSERT INTO game (name) VALUES (?) ON CONFLICT (name) DO NOTHING", name)
 	if err != nil {
 		return Game{}, err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return Game{}, err
+	} else if n == 0 {
+		return Game{}, errDuplicate
 	}
 	id, err := result.LastInsertId()
 	return Game{ID: id, Name: name}, err

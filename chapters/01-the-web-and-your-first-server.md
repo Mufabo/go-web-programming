@@ -355,6 +355,8 @@ The documentation of the [`net`](https://pkg.go.dev/net) package describes conne
 
 The template contains a `main` function that calls `run(os.Stdin, os.Stdout)`. Implement `run`: it asks the user for an address, sends a request for the root path `/` to that address and prints the response. The user may type a host name, such as `example.com`, in which case port 80 is used, or a host and a port, such as `localhost:8080`. The function [`net.SplitHostPort`](https://pkg.go.dev/net#SplitHostPort) returns an error when the address has no port, which tells you which case you have.
 
+Send the same kind of request as the example above: an HTTP/1.1 `GET` request with the headers `Host` and `Connection: close`. Without `Connection: close` the server keeps the connection open and your program never finishes reading.
+
 Read the input from the `in` parameter (for example with `bufio.NewScanner(in)`) and write all output to `out`, not directly to `os.Stdout`. The tests feed the program their own input and examine its output.
 
 Below is an example of how the program works. The user typed `example.com`.
@@ -379,7 +381,7 @@ Content-Type: text/html
 ...
 ```
 
-If the connection cannot be opened — for example, because the address does not exist — `run` must return the error.
+If the connection cannot be opened — for example, because the address does not exist or nothing is listening on the port — `run` must return the error.
 
 ### A server in Go
 
@@ -420,7 +422,13 @@ func main() {
 	}
 	fmt.Print("Request: ", requestLine)
 
-	// ... read the headers ...
+	// read the headers: they end with an empty line
+	for {
+		line, err := reader.ReadString('\n')
+		if err != nil || line == "\r\n" || line == "\n" {
+			break
+		}
+	}
 
 	// write the response
 	fmt.Fprint(conn, "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nHello from Go!\n")
@@ -431,7 +439,7 @@ The `Accept` method *blocks*: when it is called, the program stops and waits unt
 
 Try the program on your own computer. It starts a server that listens on port 8080 of your computer. Make an HTTP request to it by opening the address `http://localhost:8080` in your browser. The name `localhost` always means "this computer".
 
-> **Ports.** If the server does not start, there are a few possible reasons: (1) a firewall or other security software does not allow the program to open the port, (2) the port is already in use — another program, perhaps an earlier copy of your server that is still running, is listening on it — or (3) your user account is not allowed to open the port. A computer has ports 0–65535, and on most systems an ordinary user may only open ports above 1023. That is why development servers use ports such as 8080 instead of 80. You can read more about ports on [Wikipedia](https://en.wikipedia.org/wiki/Port_(computer_networking)).
+> **Ports.** If the server does not start, there are a few possible reasons: (1) a firewall or other security software does not allow the program to open the port, (2) the port is already in use — another program, perhaps an earlier copy of your server that is still running, is listening on it — or (3) your user account is not allowed to open the port. A computer has ports 0–65535, and some systems — Linux by default, for example — let only an administrator listen on the ports below 1024. That is one reason why development servers use ports such as 8080 instead of 80. You can read more about ports on [Wikipedia](https://en.wikipedia.org/wiki/Port_(computer_networking)).
 
 A real server must keep answering requests, one after another. A loop takes care of that:
 
@@ -756,7 +764,7 @@ Parameter values are *URL-encoded*: characters that have a special meaning in ad
 
 What if the parameter is missing entirely? Then `Get` returns the empty string, and the application greets nobody: `Hi , how are you?`. Go does not treat a missing parameter as an error — it is up to your handler to decide whether it is one. (If you need to tell a missing parameter apart from an empty one, `r.URL.Query().Has("name")` tells whether it was present.)
 
-> **`r.FormValue`.** You will also see parameters read with `r.FormValue("name")`. It returns the same value as `r.URL.Query().Get("name")` for parameters in the address, but it also finds parameters sent in the body of a POST request. We use it with forms in Chapter 2.
+> **`r.FormValue`.** You will also see parameters read with `r.FormValue("name")`. For a GET request it returns the same value as `r.URL.Query().Get("name")`, but it also finds parameters sent in the body of a POST request — and when the same name appears in both places, the value in the body wins. We use it with forms in Chapter 2.
 
 ### Exercise 1.7: Hello Request Param
 

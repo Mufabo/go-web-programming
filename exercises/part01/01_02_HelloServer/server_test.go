@@ -59,6 +59,13 @@ func TestServesPageForAnyPath(t *testing.T) {
 		if resp.StatusCode != http.StatusOK {
 			t.Errorf("GET %s: status should be 200, was %d", path, resp.StatusCode)
 		}
+		if got := resp.Header.Get("Content-Type"); got != "text/html; charset=utf-8" {
+			t.Errorf("GET %s: Content-Type header should be \"text/html; charset=utf-8\", was %q", path, got)
+		}
+		// ContentLength is -1 when the response has no Content-Length header.
+		if got, want := resp.ContentLength, int64(len(testPage)); got != want {
+			t.Errorf("GET %s: Content-Length header should be %d, the length of the body in bytes, was %d (-1 means the header is missing)", path, want, got)
+		}
 		if body != string(testPage) {
 			t.Errorf("GET %s: body should be the page\n%s\nbut was\n%s", path, testPage, body)
 		}

@@ -1,8 +1,11 @@
 ---
 title: "Web Server Programming with Go"
-author: "Adapted from the University of Helsinki MOOC.fi course Web-palvelinohjelmointi Java"
+author: "The go-web-programming contributors"
+contributor: "Adapted from the University of Helsinki MOOC.fi course Web-palvelinohjelmointi Java by Arto Hellas and Matti Luukkainen"
 lang: en-US
 rights: >-
+  Adaptation copyright 2026 the contributors of
+  https://github.com/Mufabo/go-web-programming.
   Licensed under Creative Commons BY-NC-SA 4.0. Adapted from
   "Web-palvelinohjelmointi Java" by Arto Hellas and Matti Luukkainen,
   Agile Education Research Group, University of Helsinki (MOOC.fi),

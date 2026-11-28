@@ -17,5 +17,11 @@
             <p><label>Longitude: <input type="text" name="longitude" value="24.962289"></label></p>
             <input type="submit" value="Add location">
         </form>
+
+        <h3>Administration</h3>
+        <!-- Emptying the cache changes the state of the server, so it is a POST. -->
+        <form action="/flushcaches" method="post">
+            <input type="submit" value="Empty the cache">
+        </form>
     </body>
 </html>

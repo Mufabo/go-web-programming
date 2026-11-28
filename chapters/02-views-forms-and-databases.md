@@ -258,7 +258,7 @@ What about the *mutex*, `mu`? Recall from Chapter 1 that Go's HTTP server handle
 
 The handler above holds the lock only as long as it takes to copy the list with `slices.Clone`, and executes the template on the copy after releasing the lock. That keeps the time other requests have to wait as short as possible. You can ask Go to look for data races by running a program or its tests with the `-race` flag, for example `go test -race`.
 
-> **Spring and concurrency.** Spring creates one controller object that serves all requests, exactly like our `application`, and the same rule applies there: shared mutable data needs protection. It is easy to forget in any language. Go just makes the concurrency harder to overlook, because you started the goroutines yourself in Chapter 1.
+> **Spring and concurrency.** Spring creates one controller object that serves all requests, exactly like our `application`, and the same rule applies there: shared mutable data needs protection. It is easy to forget in any language. In Go the concurrency is just as easy to overlook, because you never start the goroutines yourself: as Chapter 1 mentioned, the server in `net/http` starts one for every connection.
 
 ### Exercise 2.4: Hello List
 
@@ -397,7 +397,7 @@ func create(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-`r.FormValue` parses the body of the request the first time it is called, decodes the values and returns the first value of the named field — or the empty string, if the form had no such field. It also finds parameters in the address, which is usually what you want. If you need only the values from the body, use `r.PostFormValue`. To parse the form yourself and handle a malformed body as an error, call `r.ParseForm()` and read `r.PostForm`, which is a `url.Values` map like the one you used in Chapter 1.
+`r.FormValue` parses the body of the request the first time it is called, decodes the values and returns the first value of the named field — or the empty string, if the form had no such field. It also finds parameters in the address, which is usually what you want; if the same name is in both the body and the address, the value in the body comes first. If you need only the values from the body, use `r.PostFormValue`. To parse the form yourself and handle a malformed body as an error, call `r.ParseForm()` and read `r.PostForm`, which is a `url.Values` map like the one you used in Chapter 1.
 
 The same path can have different handlers for different methods. A typical page has a GET handler that shows the page with a form on it and a POST handler that receives the form:
 
@@ -406,7 +406,7 @@ mux.HandleFunc("GET /{$}", app.show)
 mux.HandleFunc("POST /{$}", app.create)
 ```
 
-> **Applications that do not live at the root.** Not every application is served from the root of its server. A company might run several applications on one host name: `https://example.com/app1/` and `https://example.com/app2/`. If a form in the second one says `action="/"`, the browser sends it to `https://example.com/` — the wrong place. One common solution is to write addresses in templates without the leading slash, *relative* to the current page (`action="items"`), and to mount the whole application under its prefix with [`http.StripPrefix`](https://pkg.go.dev/net/http#StripPrefix): `http.Handle("/app2/", http.StripPrefix("/app2", app.routes()))`. In this book, our applications always run at the root, and we use absolute paths such as `/`.
+> **Applications that do not live at the root.** Not every application is served from the root of its server. A company might run several applications on one host name: `https://example.com/app1/` and `https://example.com/app2/`. If a form in the second one says `action="/"`, the browser sends it to `https://example.com/` — the wrong place. One common solution is to write addresses in templates without the leading slash, *relative* to the current page (`action="items"`), and to mount the whole application under its prefix with [`http.StripPrefix`](https://pkg.go.dev/net/http#StripPrefix): `http.Handle("/app2/", http.StripPrefix("/app2", app.routes()))`. The redirects that the handlers send need the same care: `http.Redirect(w, r, "/", ...)` also points at the root of the host, so such an application must add its prefix to the targets of its redirects. In this book, our applications always run at the root, and we use absolute paths such as `/`.
 
 ### Exercise 2.6: Hello Form
 
@@ -701,12 +701,15 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer db.Close()
 
 	app := newApplication(db)
-	log.Fatal(http.ListenAndServe(":8080", app.routes()))
+	err = http.ListenAndServe(":8080", app.routes())
+	db.Close()
+	log.Fatal(err)
 }
 ```
+
+Notice that the database is closed with an ordinary call, not with `defer`. `log.Fatal` ends the program with `os.Exit`, which does not run deferred calls, so a `defer db.Close()` above `log.Fatal(http.ListenAndServe(...))` would never be executed.
 
 Every database call can fail — the disk is full, the file is locked — so every handler checks the error. A failed database call is not the user's fault, so the answer is `500 Internal Server Error`, and the details go to the server's log, not to the user's browser: error messages can reveal things about the system that strangers should not see.
 
@@ -837,7 +840,7 @@ func (app *application) show(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-The handler converts the path value to an `int64` with `strconv.ParseInt` (base 10, 64 bits), because the ids in the database are integers. If the conversion fails, no person can have that id, and the right answer is `404 Not Found` — the resource does not exist. The same goes for a valid number that has no row in the database: `FindByID` returns `sql.ErrNoRows`, which `errors.Is` recognises. Every other error is a problem on the server, so it gets a 500.
+The handler converts the path value to an `int64` with `strconv.ParseInt` (base 10, 64 bits), because the ids in the database are integers. If the conversion fails, the path does not name any person, and the right answer is `404 Not Found` — the resource does not exist. The same goes for a valid number that has no row in the database: `FindByID` returns `sql.ErrNoRows`, which `errors.Is` recognises. Every other error is a problem on the server, so it gets a 500.
 
 On the list page, each person links to their own page. The template builds the addresses from the ids:
 

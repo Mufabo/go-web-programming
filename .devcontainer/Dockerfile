@@ -32,13 +32,21 @@ USER ${USERNAME}
 ENV GOTOOLCHAIN=local
 
 # Editor and security tools: the language server, the debugger, and the
-# vulnerability checker of Chapter 7.
-RUN go install golang.org/x/tools/gopls@latest \
-    && go install github.com/go-delve/delve/cmd/dlv@latest \
-    && go install golang.org/x/vuln/cmd/govulncheck@latest
+# vulnerability checker of Chapter 7. The versions are pinned so that the
+# image is the same every time it is built; raise them together with the
+# Go version of the base image.
+ARG GOPLS_VERSION=v0.24.0
+ARG DELVE_VERSION=v1.27.2
+ARG GOVULNCHECK_VERSION=v1.10.0
+RUN go install "golang.org/x/tools/gopls@${GOPLS_VERSION}" \
+    && go install "github.com/go-delve/delve/cmd/dlv@${DELVE_VERSION}" \
+    && go install "golang.org/x/vuln/cmd/govulncheck@${GOVULNCHECK_VERSION}"
 
 # Download the exercises' modules first, so that this layer is rebuilt only
-# when go.mod or go.sum changes...
+# when go.mod or go.sum changes. The directory is created by the user and
+# not by WORKDIR, so that the user owns it with every Docker builder and
+# can remove it again below...
+RUN mkdir -p /tmp/exercises
 WORKDIR /tmp/exercises
 COPY --chown=${USERNAME}:${USERNAME} exercises/go.mod exercises/go.sum ./
 RUN go mod download
@@ -46,7 +54,9 @@ RUN go mod download
 # ...then compile every exercise and its tests once, without running them,
 # to fill the build cache (~/.cache/go-build). The pure-Go SQLite driver is
 # large, and compiling it here saves a minute on the first `go test`. The
-# copy is thrown away: the container works on the mounted repository.
+# copy is removed again, because the container works on the mounted
+# repository. (Its couple of megabytes stay in the image layer of the COPY
+# above; what is meant to stay is the build cache.)
 COPY --chown=${USERNAME}:${USERNAME} exercises/ ./
 RUN go vet ./... && go test -count=1 -run '^$' ./... > /dev/null \
     && cd / && rm -rf /tmp/exercises

@@ -21,8 +21,8 @@ type airportRepository struct {
 	db *sql.DB
 }
 
-// FindAll returns all airports ordered by name. The Aircraft field of the
-// airports is not filled in yet: change this method so that it is.
+// FindAll returns all airports ordered by name, each with the aircraft
+// whose home airport it is in its Aircraft field.
 func (repo *airportRepository) FindAll() ([]Airport, error) {
 	rows, err := repo.db.Query("SELECT id, identifier, name FROM airport ORDER BY name")
 	if err != nil {
@@ -73,8 +73,8 @@ type aircraftRepository struct {
 	db *sql.DB
 }
 
-// FindAll returns all aircraft ordered by id. The Airport field of the
-// aircraft is not filled in yet: change this method so that it is.
+// FindAll returns all aircraft ordered by id. The Airport field of an
+// aircraft is its home airport, or nil if none has been assigned.
 func (repo *aircraftRepository) FindAll() ([]Aircraft, error) {
 	rows, err := repo.db.Query(`SELECT aircraft.id, aircraft.name, airport.id, airport.identifier, airport.name
 		FROM aircraft LEFT JOIN airport ON airport.id = aircraft.airport_id ORDER BY aircraft.id`)

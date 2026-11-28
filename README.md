@@ -56,12 +56,12 @@ The book is built into an EPUB with [pandoc](https://pandoc.org/):
 bash scripts/build-epub.sh      # writes dist/go-web-programming.epub
 ```
 
-The GitHub Actions workflow [`.github/workflows/epub-release.yml`](.github/workflows/epub-release.yml) checks the exercise templates and builds the EPUB on every push and pull request:
+The GitHub Actions workflow [`.github/workflows/epub-release.yml`](.github/workflows/epub-release.yml) checks the exercise templates and builds the EPUB on every push to `main`, every `v*` tag and every pull request (pushes to other branches do not start it):
 
-- every push to `main` replaces the rolling **`latest`** pre-release with a fresh EPUB;
+- every push to `main` updates the rolling **`latest`** pre-release with a fresh EPUB;
 - pushing a tag such as `v1.0.0` (or running the workflow by hand with a version) creates a **versioned release** with the EPUB attached;
 - the EPUB of every run is also available as a workflow artifact.
 
 ## License
 
-[CC BY-NC-SA 4.0](LICENSE). Adapted from *Web-palvelinohjelmointi Java* by Arto Hellas and Matti Luukkainen, Agile Education Research Group, University of Helsinki, licensed under CC BY-NC-SA 4.0.
+[CC BY-NC-SA 4.0](LICENSE), for the text of the book and for the exercise templates and example code alike. Adapted from *Web-palvelinohjelmointi Java* by Arto Hellas and Matti Luukkainen, Agile Education Research Group, University of Helsinki, licensed under CC BY-NC-SA 4.0.

@@ -78,9 +78,11 @@ The session manager keeps the sessions in a map from session id to session, prot
 
 ```go
 type sessionManager struct {
-	mu       sync.Mutex
-	sessions map[string]*session
-	lifetime time.Duration // how long an unused session stays alive
+	mu        sync.Mutex
+	sessions  map[string]*session
+	lifetime  time.Duration // how long a session lives after it was started or renewed
+	lastSweep time.Time     // when the expired sessions were last removed
+	secure    bool          // whether the cookie gets the Secure attribute
 }
 
 type session struct {
@@ -89,6 +91,14 @@ type session struct {
 	expires time.Time
 }
 ```
+
+A session lives for 24 hours, and its cookie has a `Max-Age` of the same length, so the browser and the server forget it at the same time. A browser that never comes back cannot tell the server so; the manager therefore goes through the map about once a minute, when a new session starts, and deletes the sessions that have expired. Without that sweep the map would only ever grow.
+
+> **Eager and lazy sessions.** Our manager is *eager*: the middleware starts a session, and stores it in the map, for every request that arrives without a valid cookie — before it knows whether the handler will ever put anything into it. A crawler or a script that never sends the cookie back therefore leaves one empty session behind for each request it makes. The sweep limits how *long* such a session stays, 24 hours, but not how *many* there can be at once.
+>
+> Session libraries are usually *lazy*: they store a session and send the cookie only when a handler first saves a value. We do not do that here, for the sake of a simple interface. `Put(r, key, value)` takes only the request, but a lazy `Put` would also have to set the cookie, so it would need the `http.ResponseWriter` — and it would fail silently if the handler had already started writing the response, because headers cannot be added after that. Keep the trade-off in mind: for the exercises it does not matter, but an application on the open internet should use a lazy session store, limit the number of requests per client, or both.
+
+The cookie is set with `HttpOnly` and `SameSite=Lax`. It does *not* get the `Secure` attribute by default, because a browser would then refuse to send it over the plain HTTP connection to `localhost` that we use during development. A session cookie that travels over unencrypted HTTP can be read by anyone on the way, so an application that is served over HTTPS — every real one — must switch the attribute on. In our manager that is the field `secure`: set `app.sessions.secure = true` when the configuration says the application runs in production.
 
 A session holds its data in a `map[string]any`, so any kind of value can be stored in it. The interesting part is how a handler gets *its* session. The manager provides a *middleware* — a function that wraps a handler and runs code before it — that finds the session of every request, or starts a new one, and attaches it to the request:
 
@@ -173,7 +183,7 @@ A few facts about sessions:
 
 Sessions are convenient for data that may be lost: a shopping cart in progress, the choices made in a long form, who is logged in. If losing the data would be a problem, store it in the database.
 
-Our session manager keeps sessions in memory. That is fine for learning, but it has two weaknesses: the sessions are lost whenever the program restarts, and two copies of the application on two servers would not share them. Real applications keep sessions in a database or a store such as Redis — `scs`, for example, supports many — or store the session data itself in the cookie, *signed* with a secret key so that the user cannot change it without the server noticing.
+Our session manager keeps sessions in memory. That is fine for learning, but it has three weaknesses. The sessions are lost whenever the program restarts. Two copies of the application on two servers would not share them. And the manager starts a session for *every* request that arrives without a cookie — also for a search engine's crawler or a script that never sends the cookie back — so a flood of such requests fills the memory with empty sessions until they expire a day later; nothing limits their number. Session libraries avoid the last problem by storing a session only once something has been put in it. Real applications keep sessions in a database or a store such as Redis — `scs`, for example, supports many — or store the session data itself in the cookie, *signed* with a secret key so that the user cannot change it without the server noticing.
 
 ### Objects that belong to a session
 
@@ -280,22 +290,30 @@ func (app *application) login(w http.ResponseWriter, r *http.Request) {
 
 Three details in this handler matter for security.
 
-**The same message for every failure.** Whether the username does not exist or the password is wrong, the user gets the same "Wrong username or password", with the status `401 Unauthorized`. Different messages would tell an attacker which usernames exist.
+**The same message for every failure.** Whether the username does not exist or the password is wrong, the user gets the same "Wrong username or password", with the status `401 Unauthorized`. Different messages would tell an attacker which usernames exist. (The message is not the only thing that can give this away: so can the *time* the answer takes, as we will see when we store passwords, and so, of course, can a page that lists the users.)
 
 **A new session id after login.** `Renew` gives the session a new id. Without it, an attacker who managed to plant a session id in the victim's browser *before* the login — through a shared computer, for example — could use the same id afterwards, now logged in as the victim. This attack is called *session fixation*, and renewing the id on every change of privilege defeats it.
 
-**Only local addresses in `next`.** If the application redirected blindly to whatever `next` contains, an attacker could send a link to your login page with `next=https://evil.example` — after logging in on your genuine page, the user would land on the attacker's look-alike site. This is called an *open redirect*. `safeNext` accepts only paths that start with a single slash:
+**Only local addresses in `next`.** If the application redirected blindly to whatever `next` contains, an attacker could send a link to your login page with `next=https://evil.example` — after logging in on your genuine page, the user would land on the attacker's look-alike site. This is called an *open redirect*. `safeNext` accepts only paths within the application, and replaces everything else with the front page:
 
 ```go
 func safeNext(next string) string {
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, `/\`) {
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
+		return "/" // not a path, or an address on another host
+	}
+	for _, c := range next {
+		if c == '\\' || c < 0x20 || c == 0x7f {
+			return "/"
+		}
+	}
+	if u, err := url.Parse(next); err != nil || u.Scheme != "" || u.Host != "" {
 		return "/"
 	}
 	return next
 }
 ```
 
-(A path starting with `//` would be read by the browser as an address on another host, and some browsers treat a backslash like a slash.)
+Checking that the value starts with a slash is not enough, because browsers are forgiving readers of addresses. A path starting with `//` is read as an address on another host. Browsers treat a backslash like a slash, so `/\evil.example` is the same thing. And they remove tabs and line breaks from an address before reading it, so `/<TAB>/evil.example` — sent as `next=%2F%09%2Fevil.example` — would pass a check that only looks at the first two characters, and still take the user to `evil.example`. `safeNext` therefore refuses every backslash and control character, and finally lets `url.Parse` confirm that the value has neither a scheme nor a host. The lesson is general: when checking input for safety, accept what you know to be good instead of trying to list everything that is bad.
 
 Logging out ends the session:
 
@@ -383,7 +401,7 @@ err = bcrypt.CompareHashAndPassword(storedHash, []byte(attempt))
 // err == nil if the password is correct
 ```
 
-`GenerateFromPassword` creates a random salt, hashes the password with it, and returns a string such as `$2a$10$N9qo8uLOickgx2ZMRZoMye...`, which contains the algorithm version (`2a`), the cost (`10`), the salt and the hash. `CompareHashAndPassword` reads the salt and cost from the stored hash, hashes the attempt the same way and compares the results in constant time — so that the time taken does not reveal how much of the hash matched. With the default cost of 10, hashing takes tens of milliseconds: unnoticeable at login, but painfully slow for an attacker who has to do it billions of times. bcrypt only uses the first 72 bytes of a password, and Go's implementation returns an error for longer ones rather than silently ignoring the rest.
+`GenerateFromPassword` creates a random salt, hashes the password with it, and returns a string such as `$2a$10$N9qo8uLOickgx2ZMRZoMye...`, which contains the algorithm version (`2a`), the cost (`10`), the salt and the hash. `CompareHashAndPassword` reads the salt and cost from the stored hash, hashes the attempt the same way and compares the results in constant time — so that the time taken does not reveal how much of the hash matched. With the default cost of 10, hashing takes tens of milliseconds: unnoticeable at login, but painfully slow for an attacker who has to do it billions of times. bcrypt only uses the first 72 bytes of a password, and Go's implementation returns an error for longer ones rather than silently ignoring the rest. An application must therefore check the length when a password is chosen, and answer a password that is too long with an error message for the user — not let the error from bcrypt turn into a `500`. A *minimum* length is a good idea too: current recommendations are at least eight characters, and more is better, while rules about mixing letters, digits and punctuation have fallen out of favour.
 
 For new systems, **Argon2id** is the current first recommendation of security organisations such as OWASP; it is also in `golang.org/x/crypto`. bcrypt remains a sound and widely used choice.
 
@@ -425,10 +443,14 @@ func (repo *accountRepository) Create(username, password string) error {
 	return err
 }
 
+// dummyHash is compared with the password when the username does not exist.
+var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("no such user"), bcrypt.DefaultCost)
+
 func (repo *accountRepository) Authenticate(username, password string) error {
 	var hash []byte
 	err := repo.db.QueryRow("SELECT password_hash FROM account WHERE username = ?", username).Scan(&hash)
 	if errors.Is(err, sql.ErrNoRows) {
+		bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
 		return errInvalidCredentials
 	} else if err != nil {
 		return err
@@ -439,6 +461,8 @@ func (repo *accountRepository) Authenticate(username, password string) error {
 	return nil
 }
 ```
+
+Why compare the password with a `dummyHash` when there is no such user? Because bcrypt is slow on purpose. If `Authenticate` returned at once for an unknown username, a failed login would take a fraction of a millisecond for a name that does not exist and tens of milliseconds for one that does — and an attacker could find out which usernames exist with a stopwatch, however carefully the error messages were worded. Doing the same amount of work in both cases closes that *timing* leak. The handler that creates accounts calls `Create` only after checking that the password is not longer than 72 bytes.
 
 With the logged-in user's name in the session, a handler knows who made a request. A message, for example, can be stored with its author:
 
@@ -460,6 +484,8 @@ There is one serious problem: `accountRepository` in `accounts.go` stores the pa
 2. Fix `Create` so that it stores a bcrypt hash, and `Authenticate` so that it compares with `bcrypt.CompareHashAndPassword`.
 3. Delete `database.db`, start the application again, create the two accounts again and look at the database. The hashes should now differ, even though the passwords are the same. Why?
 
+Two things in this application are simplified for the sake of the exercise, and you would not do them in a real one: the page `/accounts` shows the names of all accounts to anyone, which hands an attacker the list of usernames, and any password of 1–72 bytes is accepted, however short.
+
 ### Protecting some methods and paths
 
 Protection does not have to be all or nothing. Often everyone may look, but only logged-in users may change things. Since every pattern of a `ServeMux` has a method, the GET and POST handlers of the same path can be protected differently:
@@ -476,7 +502,7 @@ mux.Handle("POST /reservations", app.requireLogin(http.HandlerFunc(app.addReserv
 Complete a reservation application, in which everyone can see the reservations but only logged-in users can make them. Logging in is ready, and the application creates two accounts for trying it out: `user1` and `user2`, whose passwords are the same as their names.
 
 - `GET /reservations` shows `reservations.html` with all reservations, to anyone.
-- `POST /reservations` adds a reservation for the logged-in user, with the dates from the form fields `start` and `end`. Anonymous visitors are sent to the login page. A date that is not a valid `YYYY-MM-DD` date, or an end before the start, is answered with `400 Bad Request`.
+- `POST /reservations` adds a reservation for the logged-in user, with the dates from the form fields `start` and `end`, and redirects the browser to `/reservations`. Anonymous visitors are sent to the login page. A date that is not a valid `YYYY-MM-DD` date, or an end before the start, is answered with `400 Bad Request`.
 - Reservations must not overlap. Both the start day and the end day belong to a reservation, so a reservation that shares even one day with an existing one is answered with `409 Conflict` and not stored.
 
 Write a reservation repository in `reservations.go` and the handlers in `routes.go`.
@@ -497,7 +523,7 @@ CREATE TABLE IF NOT EXISTS account_authority (
 );
 ```
 
-In Spring Security, a configuration line such as `.antMatchers("/clients").hasAnyAuthority("ADMIN")` lets only users with a given authority reach a path. In Go, it is middleware again — this time a function that *creates* middleware, so that the allowed authorities can be given as parameters:
+In Spring Security, a configuration line such as `.requestMatchers("/clients").hasAuthority("ADMIN")` lets only users with a given authority reach a path. In Go, it is middleware again — this time a function that *creates* middleware, so that the allowed authorities can be given as parameters:
 
 ```go
 func (app *application) requireAuthority(allowed ...string) func(http.Handler) http.Handler {

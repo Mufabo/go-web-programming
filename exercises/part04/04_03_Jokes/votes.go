@@ -26,11 +26,17 @@ func (repo *voteRepository) FindByJokeID(jokeID string) (Vote, error) {
 	return vote, err
 }
 
-// Save stores the votes of a joke, replacing any earlier counts.
-func (repo *voteRepository) Save(vote Vote) error {
+// Add adds up and down to the vote counts of a joke, creating the row if the
+// joke has no votes yet.
+//
+// The addition happens inside the statement (up = up + ...), as in the bank
+// transfer of Chapter 3. Reading the counts, adding one in Go and writing
+// the result back would lose votes when two people vote at the same moment:
+// both would read 3, and both would write 4.
+func (repo *voteRepository) Add(jokeID string, up, down int) error {
 	_, err := repo.db.Exec(`
 		INSERT INTO vote (joke_id, up, down) VALUES (?, ?, ?)
-		ON CONFLICT (joke_id) DO UPDATE SET up = excluded.up, down = excluded.down`,
-		vote.JokeID, vote.Up, vote.Down)
+		ON CONFLICT (joke_id) DO UPDATE SET up = up + excluded.up, down = down + excluded.down`,
+		jokeID, up, down)
 	return err
 }

@@ -6,7 +6,10 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-VERSION="${VERSION:-$(git describe --tags --always 2>/dev/null || echo dev)}"
+# Without VERSION, the commit is described by the nearest version tag, for
+# example v1.0.0-3-g1a2b3c4, or by its hash alone when there is no such tag.
+# Only v* tags count: the rolling "latest" tag of the workflow is not a version.
+VERSION="${VERSION:-$(git describe --tags --match 'v*' --always 2>/dev/null || echo dev)}"
 OUT_DIR="dist"
 OUT="$OUT_DIR/go-web-programming.epub"
 mkdir -p "$OUT_DIR"

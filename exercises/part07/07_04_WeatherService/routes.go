@@ -24,7 +24,7 @@ func (app *application) routes() http.Handler {
 	mux.HandleFunc("GET /locations", app.list)
 	mux.HandleFunc("GET /locations/{id}", app.show)
 	mux.HandleFunc("POST /locations", app.add)
-	// Register the handler for GET /flushcaches here
+	// Register the handler for POST /flushcaches here
 	return mux
 }
 

@@ -21,6 +21,8 @@ type Account struct {
 
 var (
 	errNoSuchAccount     = errors.New("no such account")
+	errNoSuchBank        = errors.New("no such bank")
+	errInvalidAmount     = errors.New("the amount must be positive")
 	errInsufficientFunds = errors.New("insufficient funds")
 	errBalanceTooLarge   = errors.New("the balance would exceed the limit")
 )
@@ -86,20 +88,31 @@ func (repo *accountRepository) FindByID(id int64) (Account, error) {
 	return a, rows.Err()
 }
 
+// Save creates an account in the bank with the given id. If there is no
+// such bank, the foreign key account.bank_id makes the INSERT fail, and
+// Save reports that as errNoSuchBank.
 func (repo *accountRepository) Save(bankID int64) error {
 	_, err := repo.db.Exec("INSERT INTO account (bank_id) VALUES (?)", bankID)
+	if isForeignKeyViolation(err) {
+		return errNoSuchBank
+	}
 	return err
 }
 
 // AddOwner makes a person an owner of an account. Adding the same owner
-// twice does nothing.
+// twice does nothing. If the account or the person does not exist, the
+// foreign keys of the join table reject the row, and AddOwner reports that
+// as errNoSuchAccount.
 func (repo *accountRepository) AddOwner(accountID, personID int64) error {
 	_, err := repo.db.Exec("INSERT OR IGNORE INTO account_owner (account_id, person_id) VALUES (?, ?)", accountID, personID)
+	if isForeignKeyViolation(err) {
+		return errNoSuchAccount
+	}
 	return err
 }
 
-func (repo *accountRepository) Deposit(id int64, amount Cents) error {
-	return credit(context.Background(), repo.db, id, amount)
+func (repo *accountRepository) Deposit(ctx context.Context, id int64, amount Cents) error {
+	return credit(ctx, repo.db, id, amount)
 }
 
 // execQuerier is what *sql.DB and *sql.Tx have in common, so that credit
@@ -109,29 +122,39 @@ type execQuerier interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
-// credit adds amount (at most maxCents) to the balance of an account,
-// unless the balance would then exceed maxCents. As with the withdrawal,
-// the condition is part of the UPDATE itself.
+// credit adds amount to the balance of an account, unless the balance
+// would then exceed maxCents. As with the withdrawal, the condition is part
+// of the UPDATE itself.
 func credit(ctx context.Context, q execQuerier, id int64, amount Cents) error {
+	if amount <= 0 {
+		return errInvalidAmount
+	}
 	result, err := q.ExecContext(ctx,
 		"UPDATE account SET balance = balance + ? WHERE id = ? AND balance <= ?", amount, id, maxCents-amount)
 	if err := checkOneRow(result, err); !errors.Is(err, errNoSuchAccount) {
 		return err // nil on success, or a database error
 	}
 	// No row changed: either the account is missing, or it is too full.
-	var exists bool
-	if err := q.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM account WHERE id = ?)", id).Scan(&exists); err != nil {
+	if exists, err := accountExists(ctx, q, id); err != nil {
 		return err
-	}
-	if !exists {
+	} else if !exists {
 		return errNoSuchAccount
 	}
 	return errBalanceTooLarge
 }
 
+func accountExists(ctx context.Context, q execQuerier, id int64) (bool, error) {
+	var exists bool
+	err := q.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM account WHERE id = ?)", id).Scan(&exists)
+	return exists, err
+}
+
 // Transfer moves amount from one account to another. Both updates happen
 // in one transaction: either both succeed, or neither does.
 func (repo *accountRepository) Transfer(ctx context.Context, fromID, toID int64, amount Cents) error {
+	if amount <= 0 {
+		return errInvalidAmount // a negative amount would move money backwards
+	}
 	tx, err := repo.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -143,7 +166,13 @@ func (repo *accountRepository) Transfer(ctx context.Context, fromID, toID int64,
 	result, err := tx.ExecContext(ctx,
 		"UPDATE account SET balance = balance - ? WHERE id = ? AND balance >= ?", amount, fromID, amount)
 	if err := checkOneRow(result, err); errors.Is(err, errNoSuchAccount) {
-		return errInsufficientFunds // the account is missing or does not have enough money
+		// No row changed: the account is missing, or it is short of money.
+		if exists, err := accountExists(ctx, tx, fromID); err != nil {
+			return err
+		} else if !exists {
+			return errNoSuchAccount
+		}
+		return errInsufficientFunds
 	} else if err != nil {
 		return err
 	}

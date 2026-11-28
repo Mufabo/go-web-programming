@@ -70,7 +70,7 @@ var staticFiles embed.FS
 mux.Handle("GET /static/", http.FileServerFS(staticFiles))
 ```
 
-`http.FileServerFS` sets the `Content-Type` of `.js` files to `text/javascript`, which browsers require before they run a script.
+`http.FileServerFS` chooses the `Content-Type` from the file extension, and sends `.js` files as `text/javascript`. The type matters: browsers refuse to run a module script that has any other type, and with the header `X-Content-Type-Options: nosniff` of [Section 7.2](#security-headers) they refuse ordinary scripts too. Go takes part of its table of extensions from the operating system, so the exercise templates of this chapter pin the type in `static.go` with `mime.AddExtensionType(".js", "text/javascript; charset=utf-8")`; then the answer is the same on every machine.
 
 ### The DOM
 
@@ -116,7 +116,7 @@ The template contains a calculator page with two number fields and the buttons `
 
 Add the buttons `-` and `/` to the page in `templates/calculator.html`, with the ids `minus` and `divide`. In the script, write the functions `minus` and `divide` that show the difference and the quotient of the numbers, and register them as the click handlers of the new buttons with `addEventListener`, the way `plus` and `times` are registered.
 
-Go tests cannot run JavaScript. The tests of this exercise check that the server sends the script with the right content type, and that the page and the script contain what the exercise asks for. Open the page with `go run .` and try the buttons, too — the browser's console shows any errors in your script.
+Go tests cannot run JavaScript. The tests of this exercise check that the server sends the script with the right content type, and then read the page and the script as text: the page must have the two buttons with their ids and labels, and the script must define `minus` and `divide` with a body that is not empty, subtract and divide somewhere, find the buttons by their ids, and pass each function to `addEventListener` for the `click` event. Quote style, spacing and the choice between `function` and an arrow function do not matter. Such a check cannot tell whether the result is *right*, so open the page with `go run .` and try the buttons, too — the browser's console shows any errors in your script.
 
 ### Creating elements, and why textContent
 
@@ -183,7 +183,7 @@ The application keeps a list of books in memory and shows a form for adding new 
 
 **Part 2: the browser.** In `static/books.js`, write a function that fetches a book from `/books/random` and shows its title, author and pages in the table cells by setting their `textContent`. Register the function as the click handler of the `random` button. Do not use `innerHTML`: the titles come from users.
 
-The tests check the server for real, and the script by its content.
+The tests check the server for real, and the script by its content, as in Exercise 7.1: it must call `fetch` with `/books/random`, read the JSON of the response, refer to the button and the three cells by their ids, assign to `textContent`, and stay away from `innerHTML`.
 
 ### Exercise 7.3: Tasks
 
@@ -195,6 +195,8 @@ Write `static/tasks.js`:
 
 1. When the script runs, it fetches the tasks with `fetch("/tasks")` and adds a list item for each into the list. Create the items with `document.createElement("li")` and set their `textContent`.
 2. When the form is submitted, the script stops the normal submission with `preventDefault()`, sends the new task to `/tasks` with `method: "POST"`, the header `"Content-Type": "application/json"` and a body made with `JSON.stringify`, and adds the task from the response to the list. The page should not reload.
+
+The tests make sure the API still works and read the script as text. They look for the things listed above — in any quote style and spacing — and for the ids `tasks`, `task-form` and `task-name`, the `value` of the text field, and a call such as `append` that puts the new item into the list.
 
 Try the page in the browser, and look at the *Network* tab of the developer tools while you add tasks: you can see each request and the JSON that travels in it.
 
@@ -217,15 +219,17 @@ A third way is a `data-` attribute on an element, such as `<div id="map" data-la
 
 The scripts above fetch from the same server that sent the page. A script on another site cannot read our responses: the browser's [same-origin policy](https://developer.mozilla.org/en-US/docs/Web/Security/Same-origin_policy) lets a script read responses only from its own *origin* — the combination of scheme, host and port, such as `https://example.com:443`. Without the rule, any page you visit could fetch your webmail with your cookies and read it.
 
-When an API *should* be usable from other sites, the server opts in with [Cross-Origin Resource Sharing](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS) (CORS) headers. The response header `Access-Control-Allow-Origin` names the origins that may read the response. For requests other than simple GETs and form posts — a POST with a JSON body, for example — the browser first sends a *preflight* request with the method `OPTIONS`, asking whether the real request is allowed. A small middleware answers both:
+When an API *should* be usable from other sites, the server opts in with [Cross-Origin Resource Sharing](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS) (CORS) headers. The response header `Access-Control-Allow-Origin` names the origin that may read the response: one origin, or `*` for any. A server that allows several origins compares the request's `Origin` header with its list and echoes the one that matches — and because the response then depends on that header, it also says `Vary: Origin`, so that a cache does not hand a response made for one origin to another. For requests other than simple GETs and form posts — a POST with a JSON body, for example — the browser first sends a *preflight* request with the method `OPTIONS`, asking whether the real request is allowed. The preflight names the method it asks about in the header `Access-Control-Request-Method`, which sets it apart from an ordinary `OPTIONS` request. A small middleware answers both:
 
 ```go
 func allowOrigin(origin string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The response depends on the Origin header whether it matches or
+		// not, and caches must know that.
+		w.Header().Add("Vary", "Origin")
 		if r.Header.Get("Origin") == origin {
 			w.Header().Set("Access-Control-Allow-Origin", origin)
-			w.Header().Add("Vary", "Origin")
-			if r.Method == http.MethodOptions {
+			if r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
 				w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE")
 				w.Header().Set("Access-Control-Allow-Headers", "Content-Type")
 				w.WriteHeader(http.StatusNoContent)
@@ -264,24 +268,24 @@ log.Fatal(http.ListenAndServeTLS(":443", "cert.pem", "key.pem", handler))
 
 and the package [`golang.org/x/crypto/acme/autocert`](https://pkg.go.dev/golang.org/x/crypto/acme/autocert) can even fetch and renew certificates from Let's Encrypt by itself. Go's TLS defaults are good: TLS 1.2 and 1.3, modern cipher suites, and since Go 1.24 a post-quantum key exchange, without any configuration.
 
-Once the site is on HTTPS, two more steps finish the job. Redirect plain HTTP requests to HTTPS, and send the header `Strict-Transport-Security: max-age=31536000` ([HSTS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security)), which tells the browser to use only HTTPS for the site for a year, even when the user types `http://`. Mark session cookies `Secure` too, as in Chapter 5, so that they are never sent over plain HTTP.
+Once the site is on HTTPS, two more steps finish the job. Redirect plain HTTP requests to HTTPS, and send the header `Strict-Transport-Security: max-age=31536000` ([HSTS](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Strict-Transport-Security)), which tells the browser to use only HTTPS for the site for a year, even when the user types `http://`. Mark session cookies `Secure` too, so that they are never sent over plain HTTP. Chapter 5 explained the attribute, and its session manager has a `secure` field for it: the field is off by default, because the exercises run on plain `http://localhost`, and must be turned on once the site is on HTTPS.
 
 ### The OWASP Top 10
 
-The [Open Worldwide Application Security Project](https://owasp.org/) (OWASP) is a non-profit community that collects knowledge about the security of software. Its best-known publication is the [OWASP Top 10](https://owasp.org/www-project-top-ten/), a list of the most critical security risks of web applications, updated every few years from data about real applications. The categories of the 2021 edition are a good map of the field:
+The [Open Worldwide Application Security Project](https://owasp.org/) (OWASP) is a non-profit community that collects knowledge about the security of software. Its best-known publication is the [OWASP Top 10](https://owasp.org/www-project-top-ten/), a list of the most critical security risks of web applications, updated every few years from data about real applications. The categories of the 2025 edition are a good map of the field:
 
 1. **Broken access control** — users can do or see what they should not: another user's account page by changing the id in the address, an admin action without the admin role. Chapter 5's rule applies: check authorization on the server, for every request, not by hiding links.
-2. **Cryptographic failures** — sensitive data unencrypted in traffic or storage, weak algorithms, passwords hashed with a fast hash. Use HTTPS, and bcrypt or argon2 for passwords.
-3. **Injection** — data is interpreted as code: SQL injection, command injection, and cross-site scripting, which 2021 merged into this category. Use placeholders, `html/template` and `textContent`; never build queries, commands or markup by concatenating strings.
-4. **Insecure design** — the flaw is in the plan, not the code: a password reset that asks for information anyone can find, a shop that trusts the price sent by the browser. Think about misuse while designing.
-5. **Security misconfiguration** — default passwords, debug pages in production, detailed error messages to users, missing security headers.
-6. **Vulnerable and outdated components** — libraries with known holes. See [govulncheck](#known-vulnerabilities) below.
-7. **Identification and authentication failures** — weak passwords allowed, no limit on login attempts, session ids that survive logout or login.
-8. **Software and data integrity failures** — trusting code or data without checking it: dependencies from unknown sources, auto-updates without signatures, deserializing untrusted data into objects.
-9. **Security logging and monitoring failures** — attacks go unnoticed because nothing is logged or nobody looks at the logs.
-10. **Server-side request forgery** — the server fetches a URL given by the user, and the user points it at the internal network, such as a cloud provider's metadata service.
+2. **Security misconfiguration** — default passwords, debug pages in production, detailed error messages to users, missing security headers.
+3. **Software supply chain failures** — the holes come with code written by others: libraries with known vulnerabilities, dependencies from unknown sources, a compromised build tool. See [govulncheck](#known-vulnerabilities) below.
+4. **Cryptographic failures** — sensitive data unencrypted in traffic or storage, weak algorithms, passwords hashed with a fast hash. Use HTTPS, and bcrypt or argon2 for passwords.
+5. **Injection** — data is interpreted as code: SQL injection, command injection, and cross-site scripting. Use placeholders, `html/template` and `textContent`; never build queries, commands or markup by concatenating strings.
+6. **Insecure design** — the flaw is in the plan, not the code: a password reset that asks for information anyone can find, a shop that trusts the price sent by the browser. Think about misuse while designing.
+7. **Authentication failures** — weak passwords allowed, no limit on login attempts, session ids that survive logout or login.
+8. **Software or data integrity failures** — trusting code or data without checking it: auto-updates without signatures, deserializing untrusted data into objects.
+9. **Security logging and alerting failures** — attacks go unnoticed because nothing is logged, or nobody is told when the logs show trouble.
+10. **Mishandling of exceptional conditions** — the program does the wrong thing when something fails: an error that is ignored, a check that lets the request through when it cannot be made, an error message that reveals the insides of the system. In Go terms: handle every `err`, and fail closed.
 
-Check the OWASP site for the current edition; the categories move, but the ones above have stayed near the top for years. Besides the list, OWASP publishes [cheat sheets](https://cheatsheetseries.owasp.org/) with concrete advice on each topic, and they are worth reading before you build a login, a file upload or a password reset.
+The list changes from edition to edition. The 2021 edition, for example, had *server-side request forgery* as a category of its own: the server fetches a URL given by the user, and the user points it at the internal network, such as a cloud provider's metadata service. A risk does not go away when its name leaves the list, so check the OWASP site for the current edition, and look at the older ones too. Besides the list, OWASP publishes [cheat sheets](https://cheatsheetseries.owasp.org/) with concrete advice on each topic, and they are worth reading before you build a login, a file upload or a password reset.
 
 ### Cross-site request forgery
 
@@ -330,7 +334,7 @@ func securityHeaders(next http.Handler) http.Handler {
 }
 ```
 
-The most powerful of these is the [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP) (CSP), which lists where the page may load scripts, styles, images and other resources from. `default-src 'self'` allows only our own origin. Above all, it forbids inline scripts and `onclick` attributes, so that even if an attacker manages to inject markup, the browser refuses to run their script. A CSP is easiest to adopt from the start; a page full of inline scripts and CDN links needs a longer policy, such as `script-src 'self' https://cdn.jsdelivr.net`. `frame-ancestors 'none'` forbids other sites from showing our pages in a frame, which stops *clickjacking*, where a hostile site lays an invisible frame of our page under its own buttons.
+The most powerful of these is the [Content Security Policy](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CSP) (CSP), which lists where the page may load scripts, styles, images and other resources from. `default-src 'self'` allows only our own origin. Above all, it forbids inline scripts and `onclick` attributes, so that even if an attacker manages to inject markup, the browser refuses to run their script. A CSP is easiest to adopt from the start; a page full of inline scripts and CDN links needs a longer policy, such as `script-src 'self' https://cdn.jsdelivr.net`. Some pages of this chapter's exercises are such pages: the location page of Exercise 7.4 and the message page of Exercise 7.6 have inline scripts, to keep each example in one file, and the map loads Leaflet from a CDN and its tiles from OpenStreetMap. Under the policy above the browser would run none of that. To put those pages behind it, move the scripts into files under `/static/`, pass the values from Go in `data-` attributes instead of an inline script, and list the other origins the page needs in the policy. `frame-ancestors 'none'` forbids other sites from showing our pages in a frame, which stops *clickjacking*, where a hostile site lays an invisible frame of our page under its own buttons.
 
 `X-Content-Type-Options: nosniff` stops the browser from guessing content types — an uploaded "image" is not run as a script. `Referrer-Policy` limits how much of our addresses is sent to other sites when the user follows a link. Sites such as [securityheaders.com](https://securityheaders.com/) and the browser's developer tools show which headers a site sends.
 
@@ -385,7 +389,13 @@ func main() {
 }
 ```
 
-While the server is under load, `go tool pprof http://localhost:6060/debug/pprof/profile?seconds=30` samples for 30 seconds where the CPU time goes, and `go tool pprof -http=:8081 profile.pb.gz` shows the result in the browser, including a *flame graph*. Other profiles show memory allocations (`heap`), blocked goroutines (`block`) and lock contention (`mutex`). Load can be generated with a tool such as [hey](https://github.com/rakyll/hey) or [k6](https://k6.io/), and benchmarks written with `testing.B` measure single functions.
+While the server is under load, this command samples for 30 seconds where the CPU time goes, and then shows the result in the browser, including a *flame graph*:
+
+```bash
+go tool pprof -http=:8081 "http://localhost:6060/debug/pprof/profile?seconds=30"
+```
+
+The quotes keep the shell from treating the `?` as a wildcard. Without `-http`, pprof opens a command prompt instead (try `top` and `web`). Either way it saves the profile in a file and prints its name, and `go tool pprof -http=:8081` followed by that file name opens it again later. Other profiles show memory allocations (`heap`), blocked goroutines (`block`) and lock contention (`mutex`). The last two stay empty until the program switches them on with `runtime.SetBlockProfileRate` and `runtime.SetMutexProfileFraction`. Load can be generated with a tool such as [hey](https://github.com/rakyll/hey) or [k6](https://k6.io/), and benchmarks written with `testing.B` measure single functions.
 
 In web applications the answer is usually the database: a query without an index, or the N+1 problem of Chapter 3. `EXPLAIN QUERY PLAN` in SQLite (and `EXPLAIN` in other databases) shows whether a query uses an index, and an index on the columns used in `WHERE` and `JOIN` can turn a scan of a million rows into a few lookups.
 
@@ -437,7 +447,7 @@ The hard part of caching is not storing values but knowing when they are no long
 
 - **Empty the cache when the data changes.** When the application itself changes the data, it can remove the affected entries — or simply everything, which is crude but hard to get wrong.
 - **Let entries expire.** Store a time with each entry and ignore entries older than, say, a minute. Users may see data that is a minute old, which is fine for a weather report and wrong for a bank balance.
-- **Empty the cache on demand.** When other systems change the database behind the application's back, the application cannot know. An administrative endpoint that empties the cache is a blunt but common tool.
+- **Empty the cache on demand.** When other systems change the database behind the application's back, the application cannot know. An administrative endpoint that empties the cache is a blunt but common tool. It changes the state of the server, so it is a POST — and in a real application only administrators may call it.
 
 A cache in the memory of the process also has the horizontal scaling problem: each server has its own cache, and emptying one leaves the others stale. Shared caches such as Redis solve that, at the price of a network round trip. And a cache that is never emptied grows without bound; real caches limit their size and evict the least recently used entries.
 
@@ -454,7 +464,7 @@ The handlers use a `locationService` in `locations.go`, which passes every call 
 - `Add` stores the new location and empties the cache, so that the list includes the new location.
 - `Flush` empties the whole cache.
 
-Then register the route `GET /flushcaches`, which empties the cache and redirects to `/locations`. The institute's other systems write locations straight into the database, and the administrators open this address after they do.
+Then register the route `POST /flushcaches`, which empties the cache and redirects to `/locations` with `303 See Other`. The institute's other systems write locations straight into the database, and the administrators press the *Empty the cache* button on the list page after they do; the button is a small form that is already in `templates/locations.html`. (The original course used `GET /flushcaches`. Emptying a cache changes the state of the server, which a GET must not do: a link checker, a browser that preloads links or an image tag on another site could then empty the cache, and `http.CrossOriginProtection` lets every GET through.)
 
 Remember the mutex: several requests can use the service at the same time.
 
@@ -469,7 +479,7 @@ Browsers and proxies cache too, and HTTP has headers that tell them what they ma
 - `Cache-Control: no-store` — do not store the response at all; for pages with personal or sensitive data.
 - `private` and `public` say whether shared caches, such as a CDN, may keep the response, or only the user's own browser.
 
-Checking with the server is cheap when the response has a *validator*. The server sends an `ETag` header, a short identifier of the content — a hash, or a version number. When the browser asks again, it sends the value back in `If-None-Match`, and if the content has not changed, the server answers `304 Not Modified` with no body. `http.ServeContent` and the file servers do this automatically:
+Checking with the server is cheap when the response has a *validator*. The server sends an `ETag` header, a short identifier of the content — a hash, or a version number. When the browser asks again, it sends the value back in `If-None-Match`, and if the content has not changed, the server answers `304 Not Modified` with no body. `http.ServeContent` does the comparing: when the handler has set an `ETag` header, it reads `If-None-Match` and answers `304` if the two match.
 
 ```go
 func (app *application) report(w http.ResponseWriter, r *http.Request) {
@@ -479,6 +489,8 @@ func (app *application) report(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, "report.json", time.Time{}, bytes.NewReader(data))
 }
 ```
+
+Neither `ServeContent` nor the file servers invent an `ETag` themselves. What they can do without help is the older validator, the modification time: given one, they send `Last-Modified` and answer `304` to a matching `If-Modified-Since`. `http.FileServer` over a directory on disk gets the time from the file system. Files in an `embed.FS` have no modification time, so the `http.FileServerFS(staticFiles)` of our applications sends no validator at all, and the browser gets the whole file every time it asks. For embedded files, set `Cache-Control` yourself, in a middleware around the file server.
 
 A common pattern for static files is to put a hash of the content in the file name, such as `app.3f9a2c.js`, and serve them with `Cache-Control: max-age=31536000, immutable`: the browser keeps them for a year, and a new version gets a new name. *Content delivery networks* (CDNs) take this further and keep copies of static files in data centers around the world, near the users.
 
@@ -500,14 +512,14 @@ Goroutines are cheap — a few kilobytes each — and a program can run hundreds
 
 - **Do not use the request after the handler returns.** The `http.ResponseWriter` and the request body are finished when the handler returns, and the request's context, `r.Context()`, is cancelled. A background job that needs a context should use its own, or `context.WithoutCancel(r.Context())`, which keeps the request's values but not its cancellation.
 - **Guard shared data.** The goroutine and the handlers run at the same time, so data they share needs a mutex.
-- **Know when the work is done.** A server that stops should first let the background work finish, and tests need to wait for it. A [`sync.WaitGroup`](https://pkg.go.dev/sync#WaitGroup) counts running goroutines: its method `Go` (since Go 1.25) starts a function in a goroutine and counts it, and `Wait` blocks until every counted goroutine has returned.
+- **Know when the work is done.** A server that stops should first let the background work finish, and tests need to wait for it. A [`sync.WaitGroup`](https://pkg.go.dev/sync#WaitGroup) counts running goroutines: its method `Go` (since Go 1.25) starts a function in a goroutine and counts it, and `Wait` blocks until every counted goroutine has returned. One rule comes with it: while the group is empty, a call to `Go` must not run at the same time as `Wait`. During shutdown that means first stopping new requests with `server.Shutdown`, so that no handler can start more background work, and only then calling `Wait`.
 
 ```go
 var background sync.WaitGroup
 
 background.Go(func() { app.makeThumbnails(id) })
 // ...
-background.Wait() // for example, during shutdown
+background.Wait() // for example during shutdown, after server.Shutdown has returned
 ```
 
 Starting a goroutine per job is fine as long as jobs are few. When they may be many, a fixed number of *worker* goroutines that take jobs from a channel keeps the load under control. And when the work must survive a restart of the server, or be shared by several servers, jobs are stored outside the process: in a database table that workers poll, or in a *message queue* such as RabbitMQ, NATS or a cloud provider's queue service, from which separate worker programs take them. Queues also smooth out peaks: a burst of uploads waits in the queue instead of overwhelming the servers.
@@ -613,7 +625,7 @@ default: // the buffer is full: drop the message
 }
 ```
 
-The case `<-ctx.Done()` is how Go programs notice cancellation. Every request has a context, `r.Context()`, whose `Done` channel is closed when the client goes away or the server shuts down. A handler that waits for something should always also wait for that.
+The case `<-ctx.Done()` is how Go programs notice cancellation. Every request has a context, `r.Context()`, whose `Done` channel is closed when the client goes away — the connection closes, or an HTTP/2 request is cancelled — and when the handler returns. A handler that waits for something should always also wait for that. A server that shuts down does *not* cancel the context: `Shutdown` waits for the handlers that are running, and a handler that should stop then needs a signal of its own, as we will see with streams.
 
 ### Pushing data to the browser
 
@@ -669,7 +681,7 @@ events.onmessage = (event) => {
 };
 ```
 
-Each open stream occupies a goroutine on the server — a few kilobytes, so thousands of open streams are no problem. Two details matter in production. The server's `WriteTimeout` applies to streams too, and closes them when it runs out; a streaming handler can lift it for its own response with `rc.SetWriteDeadline(time.Time{})`. And `http.Server.Shutdown` waits for active connections to finish, which a stream never does by itself; a stream handler should also watch a channel that is closed on shutdown, or the server can be given a base context that is cancelled then.
+Each open stream occupies a goroutine on the server — a few kilobytes, so thousands of open streams are no problem. Two details matter in production. The server's `WriteTimeout` applies to streams too, and closes them when it runs out; a streaming handler can lift it for its own response with `rc.SetWriteDeadline(time.Time{})`. And `http.Server.Shutdown` waits for active connections to finish, which a stream never does by itself; the request context is not cancelled by `Shutdown`, so a stream handler should also watch a channel that is closed on shutdown — a function registered with `server.RegisterOnShutdown` can close it — or the server can be given a `BaseContext` that the program cancels when it begins to shut down.
 
 Events can also have an `id:` line. When the browser reconnects, it sends the last id it saw in the `Last-Event-ID` header, so a server that keeps recent events can send the ones the browser missed. An `event:` line gives the event a name, which the browser can listen for with `events.addEventListener("name", ...)`.
 
@@ -697,7 +709,7 @@ The page of the application shows a list of messages and a form for sending one.
 
 **Part 2: the stream.** In `routes.go`, write the handler `events`. It sets the `Content-Type` to `text/event-stream`, subscribes to the hub, and flushes the response at once, so that the browser knows the stream is open. Then it waits in a loop for either a message from its channel, which it writes as `data: <message>` followed by an empty line and flushes, or the end of the request. Unsubscribe when the handler returns — `defer` is made for this.
 
-The tests start a real server with `httptest.NewServer`, open two streams, send a message and read it from both. They also close a stream and check that the hub forgets it. Run the tests with `go test -race`, too.
+The tests start a real server with `httptest.NewServer`, open two streams, send a message and read it from both. They also close a stream and check that the hub forgets it. Every step has a time limit of a few seconds: a handler that never flushes, or that does not return when the browser goes away, fails the test with a hint instead of hanging. Run the tests with `go test -race`, too.
 
 ## 7.5 Summary and Next Steps
 

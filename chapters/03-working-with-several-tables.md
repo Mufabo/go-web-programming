@@ -117,9 +117,9 @@ If Huey and Dewey both own account 1, the table has the rows `(1, 1)` and `(1, 2
 > db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)")
 > ```
 >
-> The `_pragma` parameter makes the driver run `PRAGMA foreign_keys = ON` on every connection it opens. Other databases, such as PostgreSQL and MySQL, always enforce foreign keys.
+> The `_pragma` parameter makes the driver run `PRAGMA foreign_keys = ON` on every connection it opens. Most other databases enforce foreign keys without being asked: PostgreSQL always does, and so does MySQL with its default storage engine, InnoDB.
 
-> **Money and floating-point numbers.** Notice that the balance is an `INTEGER` — a number of *cents*. Floating-point numbers cannot represent most decimal fractions exactly: in Go, `0.1 + 0.2 == 0.3` is `false`. For money, that is unacceptable. Java programs use the class `BigDecimal`; a common and simple solution in Go is to count in the smallest unit of the currency. The example defines a type for it:
+> **Money and floating-point numbers.** Notice that the balance is an `INTEGER` — a number of *cents*. Floating-point numbers cannot represent most decimal fractions exactly: with `a, b := 0.1, 0.2`, the comparison `a+b == 0.3` is `false` in Go, because the sum is 0.30000000000000004. (Written with the literals alone, `0.1 + 0.2 == 0.3` is `true`: Go calculates constant expressions exactly, and the rounding happens only once the numbers are stored in `float64` variables — as every number read from a form or a database is.) For money, that is unacceptable. Java programs use the class `BigDecimal`; a common and simple solution in Go is to count in the smallest unit of the currency. The example defines a type for it:
 >
 > ```go
 > // Cents is an amount of money in cents.
@@ -185,11 +185,14 @@ Rows on the "many" side are created with the foreign key filled in. A new branch
 // AddBranch adds a branch to the bank with the given id.
 func (repo *bankRepository) AddBranch(bankID int64, address string) error {
 	_, err := repo.db.Exec("INSERT INTO branch (address, bank_id) VALUES (?, ?)", address, bankID)
+	if isForeignKeyViolation(err) {
+		return errNoSuchBank
+	}
 	return err
 }
 ```
 
-If no bank has the id `bankID`, the foreign key makes the `INSERT` fail with an error, and the application cannot create a branch that belongs to nowhere.
+If no bank has the id `bankID`, the foreign key makes the `INSERT` fail with an error, and the application cannot create a branch that belongs to nowhere. That error is not the server's fault, though: somebody asked for a bank that does not exist. The repository therefore translates it into an error of its own, `errNoSuchBank`, which the handler can tell apart from a real failure. `isForeignKeyViolation` is a three-line helper in `errors.go` of the example. It has to ask the database driver, because `database/sql` has no common way of saying which rule a statement broke.
 
 In the bank system, banks and their branches are handled by these routes:
 
@@ -206,7 +209,15 @@ func (app *application) addBranch(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := app.banks.AddBranch(id, strings.TrimSpace(r.FormValue("address"))); err != nil {
+	address := strings.TrimSpace(r.FormValue("address"))
+	if address == "" {
+		http.Error(w, "the branch needs an address", http.StatusBadRequest)
+		return
+	}
+	if err := app.banks.AddBranch(id, address); errors.Is(err, errNoSuchBank) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
 		serverError(w, err)
 		return
 	}
@@ -214,7 +225,7 @@ func (app *application) addBranch(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-`pathID` is a small helper of the example: it parses a path wildcard as an id, and answers 404 if it is not a number.
+`pathID` is a small helper of the example: it parses a path wildcard as an id, and answers 404 if it is not a number. A number that matches no bank gets the same answer, 404 Not Found, because the address `/banks/999/branches` names something that does not exist. Only an error we did not expect becomes a 500.
 
 To show a bank with its branches, the repository runs two queries — one for the bank, one for its branches:
 
@@ -285,10 +296,10 @@ err := rows.Scan(&a.ID, &a.Balance, &a.BankName)
 
 *Template: `exercises/part03/03_02_SimpleBanking`*
 
-The application has tables for clients and accounts, but nothing connects them. Change it so that a client can have many accounts, but every account belongs to exactly one client.
+The application has tables for clients and accounts, but nothing connects them. Change it so that a client can have many accounts, and every account added through the application belongs to one client.
 
 1. Add a column `client_id` to the `account` table in `db.go`. It is a foreign key to `client`. (If you have run the application before, delete `database.db`: `CREATE TABLE IF NOT EXISTS` does not change a table that already exists.)
-2. In the handler `add` in `routes.go`, connect the account to the client. You need a new repository method for it.
+2. In the handler `add` in `routes.go`, connect the account to the client. There are two ways to do it. You can write a new repository method that sets the `client_id` of an account that already exists; the column must then allow `NULL`, because the provided `accountRepository.FindOrCreate` inserts the account before it has a client. Or you can change `FindOrCreate` so that it takes the client and stores its id in the same `INSERT`; then the column can be `NOT NULL`, and the database itself guarantees that no account is without a client.
 3. Write `FindAllWithClients` in `bank.go`. It returns every account with the name of its client, using one query that joins the two tables.
 
 A client with the same name is stored only once, so adding several accounts with the same client name gives that client several accounts.
@@ -304,11 +315,14 @@ func (repo *accountRepository) AddOwner(accountID, personID int64) error {
 	_, err := repo.db.Exec(
 		"INSERT OR IGNORE INTO account_owner (account_id, person_id) VALUES (?, ?)",
 		accountID, personID)
+	if isForeignKeyViolation(err) {
+		return errNoSuchAccount
+	}
 	return err
 }
 ```
 
-Without `OR IGNORE`, adding an existing pair would violate the primary key and fail with an error. `INSERT OR IGNORE` is SQLite's way of saying "insert unless the row would break a uniqueness rule"; PostgreSQL writes the same thing as `INSERT ... ON CONFLICT DO NOTHING`.
+Without `OR IGNORE`, adding an existing pair would violate the primary key and fail with an error. `INSERT OR IGNORE` is SQLite's way of saying "insert unless the row would break a uniqueness rule"; PostgreSQL writes the same thing as `INSERT ... ON CONFLICT DO NOTHING`. It does not ignore foreign keys: a pair that names an account or a person that does not exist is still refused, and as with the branches, the handler answers that with a 404.
 
 Reading the owners of an account joins the join table with the `person` table:
 
@@ -462,6 +476,9 @@ Here is the transfer of the bank system:
 
 ```go
 func (repo *accountRepository) Transfer(ctx context.Context, fromID, toID int64, amount Cents) error {
+	if amount <= 0 {
+		return errInvalidAmount // a negative amount would move money backwards
+	}
 	tx, err := repo.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -473,7 +490,13 @@ func (repo *accountRepository) Transfer(ctx context.Context, fromID, toID int64,
 	result, err := tx.ExecContext(ctx,
 		"UPDATE account SET balance = balance - ? WHERE id = ? AND balance >= ?", amount, fromID, amount)
 	if err := checkOneRow(result, err); errors.Is(err, errNoSuchAccount) {
-		return errInsufficientFunds // the account is missing or does not have enough money
+		// No row changed: the account is missing, or it is short of money.
+		if exists, err := accountExists(ctx, tx, fromID); err != nil {
+			return err
+		} else if !exists {
+			return errNoSuchAccount
+		}
+		return errInsufficientFunds
 	} else if err != nil {
 		return err
 	}
@@ -494,11 +517,13 @@ The pattern is always the same: begin, `defer tx.Rollback()`, do the work throug
 
 Some details are worth a closer look.
 
-**Checking that each update did something.** An `UPDATE` whose `WHERE` matches no rows is not an error: it simply changes nothing. `checkOneRow` looks at `result.RowsAffected()` and turns "zero rows" into an error, so a transfer to an account that does not exist fails — and rolls back the withdrawal.
+**Checking that each update did something.** An `UPDATE` whose `WHERE` matches no rows is not an error: it simply changes nothing. `checkOneRow` looks at `result.RowsAffected()` and turns "zero rows" into an error, so a transfer to an account that does not exist fails — and rolls back the withdrawal. For the withdrawal itself, "zero rows" has two possible causes, so `Transfer` asks `accountExists` — a one-line `SELECT EXISTS` run through the same `tx` — whether the account is missing or merely short of money.
+
+**Not trusting the caller.** `Transfer` begins by refusing an amount that is zero or negative. The handler checks the same thing, but a repository method that moves money should not depend on every future caller remembering to: with a negative amount, the two updates would quietly move the money in the opposite direction.
 
 **Letting the database check the balance.** The withdrawal has the condition `AND balance >= ?`, so it only matches if the account has enough money. Checking the balance in the same statement that changes it means that no other request can spend the money between our check and our update. As a last line of defence, the schema has a `CHECK` on the balance, which makes the database refuse any update that would leave a negative balance.
 
-**Limiting amounts.** Numbers in a computer have limits, and money code must respect them. An `int64` holds about nine quintillion, so the cents of a huge typed-in amount can overflow it: in Go, multiplying a large positive number by 100 can wrap around to a negative one. SQLite has its own surprise: when an integer sum overflows, it quietly turns the result into a floating-point number, which our code can no longer scan into `Cents`. The example avoids both with one business rule. No amount and no balance may exceed `maxCents`: one trillion in whole units of money, which is 100 trillion cents. `parseCents` compares the whole units against the limit *before* multiplying, and `credit` adds money only `WHERE balance <= ?`, with the limit minus the amount as the argument. With both numbers at most 100 trillion cents, their sum is nowhere near the limits of `int64`. The schema's check is `CHECK (balance BETWEEN 0 AND 100000000000000)`, the same rule in cents, enforced by the database.
+**Limiting amounts.** Numbers in a computer have limits, and money code must respect them. An `int64` holds about nine quintillion, so the cents of a huge typed-in amount can overflow it: in Go, multiplying a large positive number by 100 can wrap around to a negative one. SQLite has its own surprise: when an integer sum overflows, it quietly turns the result into a floating-point number, which our code can no longer scan into `Cents`. The example avoids both with one business rule. No amount and no balance may exceed `maxCents`: one trillion in whole units of money, which is 100 trillion cents. `parseCents` accepts only digits on both sides of the decimal point — `strconv.ParseInt` alone would also take a sign, and read `1.+5` as 1.05 — and compares the whole units against the limit *before* multiplying, and `credit` adds money only `WHERE balance <= ?`, with the limit minus the amount as the argument. With both numbers at most 100 trillion cents, their sum is nowhere near the limits of `int64`. The schema's check is `CHECK (balance BETWEEN 0 AND 100000000000000)`, the same rule in cents, enforced by the database.
 
 Changing a `CHECK` is a change to the schema, and `CREATE TABLE IF NOT EXISTS` does not change a table that already exists. A real application would *migrate* the table: create a new one with the new rule, copy and check the rows, and swap the tables in a transaction. Tools such as [goose](https://github.com/pressly/goose) and [golang-migrate](https://github.com/golang-migrate/migrate) keep track of which migrations a database has had. The example's data is disposable, so it does something simpler: when it starts, it reads the definition of the `account` table from `sqlite_master`, and if the table has an older check, it stops and asks you to delete `database.db`.
 
@@ -506,11 +531,14 @@ Changing a `CHECK` is a change to the schema, and `CREATE TABLE IF NOT EXISTS` d
 
 **Everything through `tx`.** Inside a transaction, every statement must go through `tx`, not `repo.db`. A statement run with `repo.db` would use another connection and not be part of the transaction — and with our pool of one connection, it would wait forever for the connection that the transaction is holding. If a transaction ever seems to hang, look for a stray `db.` among the `tx.` calls.
 
-The handler turns the expected errors into a `400 Bad Request` and everything else into a 500:
+The handler turns the expected errors into a `404 Not Found` or a `400 Bad Request`, and everything else into a 500:
 
 ```go
 err = app.accounts.Transfer(r.Context(), fromID, toID, amount)
-if errors.Is(err, errInsufficientFunds) || errors.Is(err, errNoSuchAccount) {
+if errors.Is(err, errNoSuchAccount) {
+	http.NotFound(w, r)
+	return
+} else if errors.Is(err, errInsufficientFunds) || errors.Is(err, errBalanceTooLarge) || errors.Is(err, errInvalidAmount) {
 	http.Error(w, err.Error(), http.StatusBadRequest)
 	return
 } else if err != nil {
@@ -525,7 +553,7 @@ In Spring, a method marked `@Transactional` runs inside a transaction, which the
 
 Go does nothing behind your back. A transaction exists when you begin one, and a change reaches the database when you write the `UPDATE`. The question is only where to put the transaction. A good rule is that a transaction covers one *unit of work* — something that must happen completely or not at all, like a transfer — and that it lives in the repository method that carries out that unit, as above. The handler then does not need to know about transactions at all.
 
-> **Read-only transactions and consistent reads.** A transaction is also useful for reading. Two queries run one after another can see different states of the database, if another request changes something in between. Run inside one transaction, they see a consistent snapshot. `db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})` begins a transaction that is only allowed to read; with some databases, read-only transactions are also faster.
+> **Read-only transactions and consistent reads.** A transaction is also useful for reading. Two queries run one after another can see different states of the database, if another request changes something in between. Run inside one transaction, they see a consistent snapshot. `db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})` *asks* for a transaction that is only allowed to read. What that means is up to the driver: PostgreSQL refuses every write in such a transaction and can run it more cheaply, but the SQLite driver of this book ignores the option, and an `INSERT` in a "read-only" transaction succeeds. Treat `ReadOnly` as a statement of intent and an optimisation, not as a safety net, unless you have checked what your database does with it.
 
 ### Exercise 3.4: Bank Transfer
 
@@ -744,7 +772,7 @@ func (repo *bankRepository) FindPage(page, size int) ([]Bank, error) {
 
 func (app *application) listBanks(w http.ResponseWriter, r *http.Request) {
 	page, err := strconv.Atoi(r.URL.Query().Get("page"))
-	if err != nil || page < 0 {
+	if err != nil || page < 0 || page > maxPage {
 		page = 0
 	}
 	banks, err := app.banks.FindPage(page, banksPerPage)
@@ -760,7 +788,7 @@ func (app *application) listBanks(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-A request to `/banks` shows the first ten banks, `/banks?page=1` the next ten, and so on. The template shows the links only when they lead somewhere:
+A request to `/banks` shows the first ten banks, `/banks?page=1` the next ten, and so on. The page number is typed by the user, so it gets the same suspicion as an amount of money: `maxPage` is a constant of the example (a million), and a larger number is treated like a missing one. Without that limit, a page number near the top of `int` would overflow in `page*size` and `page + 1`. The template shows the links only when they lead somewhere:
 
 ```html
 <p>

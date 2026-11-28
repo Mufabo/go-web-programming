@@ -11,6 +11,10 @@ import (
 	"time"
 )
 
+// Every step of these tests has a time limit, so that a handler that waits
+// forever fails the test instead of hanging it.
+const timeLimit = 3 * time.Second
+
 func TestHub(t *testing.T) {
 	h := newHub()
 	a, b := h.subscribe(), h.subscribe()
@@ -36,10 +40,13 @@ func TestHub(t *testing.T) {
 
 func TestPublishDoesNotWaitForASlowSubscriber(t *testing.T) {
 	h := newHub()
-	h.subscribe() // nobody ever reads this channel
+	slow := h.subscribe() // nobody reads this channel while the messages are published
+	if cap(slow) == 0 {
+		t.Fatal("subscribe should return a buffered channel, for example make(chan string, 16)")
+	}
 	done := make(chan struct{})
 	go func() {
-		for range 100 {
+		for range cap(slow) + 100 {
 			h.publish("spam")
 		}
 		close(done)
@@ -49,15 +56,43 @@ func TestPublishDoesNotWaitForASlowSubscriber(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("publish got stuck on a subscriber whose buffer was full; skip such subscribers")
 	}
+	if len(slow) != cap(slow) {
+		t.Errorf("the slow subscriber should have got the messages that fit in its buffer (%d), it has %d", cap(slow), len(slow))
+	}
 }
 
-// eventStream opens GET /events and returns a reader for the stream.
+// startServer starts a real server for the application. When the test ends,
+// the server is closed, which waits for the handlers that are still running.
+// By then the test has closed its streams, so a handler that is still
+// running has not noticed that its browser went away.
+func startServer(t *testing.T, app *application) *httptest.Server {
+	t.Helper()
+	server := httptest.NewServer(app.routes())
+	t.Cleanup(func() {
+		server.CloseClientConnections()
+		closed := make(chan struct{})
+		go func() {
+			server.Close()
+			close(closed)
+		}()
+		select {
+		case <-closed:
+		case <-time.After(timeLimit):
+			t.Error("the events handler was still running after its browser had gone away: " +
+				"its loop needs a case for <-r.Context().Done() that returns")
+		}
+	})
+	return server
+}
+
+// eventStream opens GET /events and returns a reader for the stream. The
+// stream is closed when ctx is cancelled.
 func eventStream(t *testing.T, ctx context.Context, server *httptest.Server) *bufio.Reader {
 	t.Helper()
 	request, _ := http.NewRequestWithContext(ctx, http.MethodGet, server.URL+"/events", nil)
 	response, err := server.Client().Do(request)
 	if err != nil {
-		t.Fatalf("GET /events: %v (does the handler flush the response right after subscribing?)", err)
+		t.Fatalf("GET /events gave no response within %v: %v (does the handler flush the response right after subscribing?)", timeLimit, err)
 	}
 	t.Cleanup(func() { response.Body.Close() })
 	if response.StatusCode != http.StatusOK {
@@ -83,11 +118,10 @@ func waitFor(condition func() bool) bool {
 
 func TestEventsReachEveryBrowser(t *testing.T) {
 	app := newApplication()
-	server := httptest.NewServer(app.routes())
-	defer server.Close()
+	server := startServer(t, app)
 
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
+	ctx, cancel := context.WithTimeout(context.Background(), timeLimit)
+	t.Cleanup(cancel)
 	first := eventStream(t, ctx, server)
 	second := eventStream(t, ctx, server)
 	if !waitFor(func() bool { return app.hub.count() == 2 }) {
@@ -103,7 +137,7 @@ func TestEventsReachEveryBrowser(t *testing.T) {
 	for _, stream := range []*bufio.Reader{first, second} {
 		line, err := stream.ReadString('\n')
 		if err != nil {
-			t.Fatalf("reading the stream: %v", err)
+			t.Fatalf("no event arrived within %v: %v (does the handler flush after writing each event?)", timeLimit, err)
 		}
 		if line != "data: Hello everyone\n" {
 			t.Fatalf("the event should start with the line %q, got %q", "data: Hello everyone\n", line)
@@ -116,10 +150,10 @@ func TestEventsReachEveryBrowser(t *testing.T) {
 
 func TestClosedStreamUnsubscribes(t *testing.T) {
 	app := newApplication()
-	server := httptest.NewServer(app.routes())
-	defer server.Close()
+	server := startServer(t, app)
 
-	ctx, cancel := context.WithCancel(context.Background())
+	ctx, cancel := context.WithTimeout(context.Background(), timeLimit)
+	t.Cleanup(cancel)
 	eventStream(t, ctx, server)
 	if !waitFor(func() bool { return app.hub.count() == 1 }) {
 		t.Fatal("an open stream should subscribe to the hub")

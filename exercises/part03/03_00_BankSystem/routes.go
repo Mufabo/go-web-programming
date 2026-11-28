@@ -11,6 +11,11 @@ import (
 
 const banksPerPage = 10
 
+// maxPage is the last page of banks that can be asked for. It is far more
+// pages than there will ever be banks, and it keeps page*banksPerPage and
+// page+1 from overflowing when someone types a huge number in the address.
+const maxPage = 1_000_000
+
 type application struct {
 	banks    *bankRepository
 	accounts *accountRepository
@@ -56,7 +61,7 @@ func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
 
 func (app *application) listBanks(w http.ResponseWriter, r *http.Request) {
 	page, err := strconv.Atoi(r.URL.Query().Get("page"))
-	if err != nil || page < 0 {
+	if err != nil || page < 0 || page > maxPage {
 		page = 0
 	}
 	banks, err := app.banks.FindPage(page, banksPerPage)
@@ -105,7 +110,15 @@ func (app *application) addBranch(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := app.banks.AddBranch(id, strings.TrimSpace(r.FormValue("address"))); err != nil {
+	address := strings.TrimSpace(r.FormValue("address"))
+	if address == "" {
+		http.Error(w, "the branch needs an address", http.StatusBadRequest)
+		return
+	}
+	if err := app.banks.AddBranch(id, address); errors.Is(err, errNoSuchBank) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
 		serverError(w, err)
 		return
 	}
@@ -135,7 +148,10 @@ func (app *application) createAccount(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "choose a bank", http.StatusBadRequest)
 		return
 	}
-	if err := app.accounts.Save(bankID); err != nil {
+	if err := app.accounts.Save(bankID); errors.Is(err, errNoSuchBank) {
+		http.Error(w, "choose a bank", http.StatusBadRequest)
+		return
+	} else if err != nil {
 		serverError(w, err)
 		return
 	}
@@ -182,10 +198,10 @@ func (app *application) deposit(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "invalid amount", http.StatusBadRequest)
 		return
 	}
-	if err := app.accounts.Deposit(id, amount); errors.Is(err, errNoSuchAccount) {
+	if err := app.accounts.Deposit(r.Context(), id, amount); errors.Is(err, errNoSuchAccount) {
 		http.NotFound(w, r)
 		return
-	} else if errors.Is(err, errBalanceTooLarge) {
+	} else if errors.Is(err, errBalanceTooLarge) || errors.Is(err, errInvalidAmount) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	} else if err != nil {
@@ -212,7 +228,10 @@ func (app *application) transfer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err = app.accounts.Transfer(r.Context(), fromID, toID, amount)
-	if errors.Is(err, errInsufficientFunds) || errors.Is(err, errNoSuchAccount) || errors.Is(err, errBalanceTooLarge) {
+	if errors.Is(err, errNoSuchAccount) {
+		http.NotFound(w, r)
+		return
+	} else if errors.Is(err, errInsufficientFunds) || errors.Is(err, errBalanceTooLarge) || errors.Is(err, errInvalidAmount) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	} else if err != nil {
@@ -231,7 +250,10 @@ func (app *application) addOwner(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := app.accounts.AddOwner(accountID, personID); err != nil {
+	if err := app.accounts.AddOwner(accountID, personID); errors.Is(err, errNoSuchAccount) {
+		http.NotFound(w, r)
+		return
+	} else if err != nil {
 		serverError(w, err)
 		return
 	}

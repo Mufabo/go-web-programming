@@ -22,10 +22,19 @@ func (repo *accountRepository) Create(username, password string) error {
 	return err
 }
 
+// dummyHash is compared with the password when the username does not
+// exist, so that a failed login takes as long for an unknown username as
+// for a wrong password. Otherwise the answering time would tell an attacker
+// which usernames exist.
+var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("no such user"), bcrypt.DefaultCost)
+
+// Authenticate checks a username and a password. It returns
+// errInvalidCredentials if the user does not exist or the password is wrong.
 func (repo *accountRepository) Authenticate(username, password string) error {
 	var hash []byte
 	err := repo.db.QueryRow("SELECT password_hash FROM account WHERE username = ?", username).Scan(&hash)
 	if errors.Is(err, sql.ErrNoRows) {
+		bcrypt.CompareHashAndPassword(dummyHash, []byte(password))
 		return errInvalidCredentials
 	} else if err != nil {
 		return err

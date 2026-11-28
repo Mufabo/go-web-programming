@@ -96,16 +96,23 @@ func TestFlushCaches(t *testing.T) {
 	insert(t, db, "Otaniemi")
 	db.Exec("UPDATE location SET name = 'Kumpula campus' WHERE id = ?", id)
 
+	// A GET must not change anything, so it must not empty the cache.
 	recorder := httptest.NewRecorder()
 	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/flushcaches", nil))
+	if recorder.Code != http.StatusMethodNotAllowed && recorder.Code != http.StatusNotFound {
+		t.Errorf("GET /flushcaches should not be allowed (405): emptying the cache is a POST. Got %d", recorder.Code)
+	}
+
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/flushcaches", nil))
 	if recorder.Code != http.StatusSeeOther || recorder.Header().Get("Location") != "/locations" {
-		t.Fatalf("GET /flushcaches should empty the cache and redirect to /locations, got %d %q", recorder.Code, recorder.Header().Get("Location"))
+		t.Fatalf("POST /flushcaches should empty the cache and redirect to /locations with 303, got %d %q", recorder.Code, recorder.Header().Get("Location"))
 	}
 	if body := get(t, handler, "/locations"); !strings.Contains(body, "Otaniemi") {
-		t.Error("after /flushcaches, the list should be read from the database again")
+		t.Error("after POST /flushcaches, the list should be read from the database again")
 	}
 	if body := get(t, handler, fmt.Sprintf("/locations/%d", id)); !strings.Contains(body, "Kumpula campus") {
-		t.Error("after /flushcaches, single locations should be read from the database again")
+		t.Error("after POST /flushcaches, single locations should be read from the database again")
 	}
 }
 

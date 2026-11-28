@@ -193,7 +193,7 @@ w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[str
 w.Write(content)
 ```
 
-The [`Content-Disposition`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Disposition) header tells the browser what to do with the body. With `inline`, the default, the browser shows the file if it can, as it would show an image. With `attachment`, it saves the file, and the `filename` parameter suggests a name for it. Building the header with `mime.FormatMediaType` quotes the file name correctly, even when it contains spaces, quotation marks or non-ASCII characters — and file names come from users, so they can contain anything.
+The [`Content-Disposition`](https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Content-Disposition) header tells the browser what to do with the body. With `inline`, the default, the browser shows the file if it can, as it would show an image. With `attachment`, it saves the file, and the `filename` parameter suggests a name for it. Building the header with `mime.FormatMediaType` writes the file name in the form the header needs — a simple name as it is (`attachment; filename=cat.gif`), a name with spaces or quotation marks inside quotation marks, and a name with non-ASCII characters in the encoded form `filename*=utf-8''...` — and file names come from users, so they can contain anything.
 
 Headers must be set *before* the first call to `Write`. The first `Write` (or an explicit `w.WriteHeader(status)`) sends the status line and the headers, and changes to the headers after that have no effect.
 
@@ -211,7 +211,7 @@ Implement the following:
 
 - A GET request to `/files` shows the page `files.html` with all the files in the database: the name, the size in bytes and the media type of each. Use the type `File` in `file.go`, and do not load the contents of the files for this page.
 - A POST request to `/files` stores the file sent in the form field `file` — its name, media type, size and content — and redirects the browser to `/files`.
-- A GET request to `/files/{id}` sends the file to the browser, with its stored media type as `Content-Type` and a `Content-Disposition` header that suggests the original file name: `attachment; filename="..."`. If there is no such file, answer with 404.
+- A GET request to `/files/{id}` sends the file to the browser, with its stored media type as `Content-Type` and a `Content-Disposition` header of the type `attachment` whose `filename` parameter suggests the original file name; build it with `mime.FormatMediaType`, as above. If there is no such file, answer with 404.
 - A POST request to `/files/{id}/delete` deletes the file and redirects the browser to `/files`.
 
 ## 4.2 A Few Words About Software Development
@@ -407,7 +407,7 @@ Go interfaces are satisfied implicitly: `fakeJokes` never declares that it imple
 
 The template contains an application that fetches jokes from a third-party web service, shows them to the user and lets the user vote on whether a joke was good. At the moment, the handlers in `routes.go` contain the voting logic themselves and use `voteRepository` directly.
 
-Refactor the application: create a type `voteService` in `vote_service.go` that encapsulates the voting logic, and change the application so that it uses the repository only through the service. After the change, `application` must not have a field of type `*voteRepository`. The behaviour of the application must not change: a vote that is neither `up` nor `down` is still answered with 400.
+Refactor the application: create a type `voteService` in `vote_service.go` that encapsulates the voting logic, and change the application so that it uses the repository only through the service. After the change, `application` must not have a field of type `*voteRepository`. The behaviour of the application must not change: a vote that is neither `up` nor `down` is still answered with 400. Keep using `voteRepository.Add`, which adds to the counts inside one SQL statement. Reading the counts, adding one in Go and saving the result would lose votes when two people vote at the same moment, which is why the bank transfer of Chapter 3 also changes the balance inside the `UPDATE` itself.
 
 Notice how the application gets its jokes through the interface `jokeSource`: the tests use a fake joke source, so they need no network.
 
@@ -559,7 +559,7 @@ func TestParseCents(t *testing.T) {
 }
 ```
 
-`t.Run` runs each case as a *subtest* with its own name, so a failure reports exactly which input failed, and `go test -run 'TestParseCents/12.3'` runs a single case. `t.Errorf` reports a failure and continues; `t.Fatalf` reports it and stops the test. Adding a case is one line.
+`t.Run` runs each case as a *subtest* with its own name, so a failure reports exactly which input failed, and `go test -run 'TestParseCents/^12\.3$'` runs a single case. Each part of the pattern is a regular expression that may match anywhere in the name, so the shorter `'TestParseCents/12.3'` would also run the case `12.34`. `t.Errorf` reports a failure and continues; `t.Fatalf` reports it and stops the test. Adding a case is one line.
 
 ### Integration tests
 
@@ -777,18 +777,21 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -o /app .
+RUN CGO_ENABLED=0 go build -o /app . && mkdir /data
 
 # Stage 2: a minimal image with only the program in it.
 FROM gcr.io/distroless/static-debian12
 COPY --from=build /app /app
+# An empty directory that the unprivileged user (id 65532) may write to.
+COPY --from=build --chown=65532:65532 /data /data
+WORKDIR /data
 USER nonroot:nonroot
-ENV PORT=8080
+ENV PORT=8080 DATABASE_PATH=/data/database.db
 EXPOSE 8080
 ENTRYPOINT ["/app"]
 ```
 
-The final image contains the static binary, CA certificates for HTTPS connections, and very little else — no shell, no package manager — which makes it small (a few tens of megabytes) and leaves little for an attacker to work with. `USER nonroot:nonroot` runs the program as an unprivileged user. With [Docker](https://www.docker.com/) or [Podman](https://podman.io/) installed, you can build and run the image on your own computer:
+The final image contains the static binary, CA certificates for HTTPS connections, and very little else — no shell, no package manager — which makes it small (a few tens of megabytes) and leaves little for an attacker to work with. `USER nonroot:nonroot` runs the program as an unprivileged user, which in this image has the id 65532. That user may not write to the root of the file system, where a container starts by default, so an application that creates `database.db` in its working directory would stop at once with "unable to open database file". The image therefore gets one directory that the user owns, `/data` — created in the build stage, because the final image has no shell to run `mkdir` with — and starts the program there. `DATABASE_PATH` says the same to an application that reads its configuration from the environment, as in Exercise 4.4. With [Docker](https://www.docker.com/) or [Podman](https://podman.io/) installed, you can build and run the image on your own computer:
 
 ```
 $ docker build -t myapp .
@@ -801,7 +804,7 @@ Container platforms build the image from the `Dockerfile` themselves, or accept 
 
 There is one important catch. The file system of a container is *ephemeral*: when the platform restarts or replaces the container, every file written inside it is gone — including an SQLite database file. There are a few ways to deal with that:
 
-- **A persistent volume.** Some platforms, such as Fly.io, can attach a disk that survives restarts. Point `DATABASE_PATH` at a file on it. This suits SQLite well, as long as one instance of the application runs at a time.
+- **A persistent volume.** Some platforms, such as Fly.io, can attach a disk that survives restarts. Mount it at `/data`, or wherever `DATABASE_PATH` points. On your own computer, `docker run --rm -p 8080:8080 -v myapp-data:/data myapp` does the same with a named volume. This suits SQLite well, as long as one instance of the application runs at a time.
 - **A managed database service.** Every major cloud offers PostgreSQL as a service, and so do specialised providers. The application then connects over the network with a driver such as `github.com/jackc/pgx`, using a connection string from the environment. The repositories stay almost the same; the SQL needs small changes where the dialects differ, such as `$1` instead of `?` for parameters.
 - **Replicating SQLite.** Tools such as [Litestream](https://litestream.io/) continuously copy an SQLite database to object storage, and restore it when the container starts.
 

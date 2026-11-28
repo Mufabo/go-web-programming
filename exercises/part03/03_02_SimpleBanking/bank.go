@@ -50,6 +50,10 @@ type accountRepository struct {
 
 // FindOrCreate returns the account with the given IBAN, creating it first
 // with a balance of 100 if there is none.
+//
+// Notice that the new account is inserted without a client. If you declare
+// account.client_id NOT NULL, this INSERT fails until you change the method
+// so that it also stores the client; see the exercise text.
 func (repo *accountRepository) FindOrCreate(iban string) (Account, error) {
 	account := Account{IBAN: iban}
 	err := repo.db.QueryRow("SELECT id, balance FROM account WHERE iban = ?", iban).Scan(&account.ID, &account.Balance)

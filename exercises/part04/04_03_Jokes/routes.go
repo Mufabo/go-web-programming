@@ -45,21 +45,17 @@ func (app *application) showJoke(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *application) vote(w http.ResponseWriter, r *http.Request) {
-	vote, err := app.votes.FindByJokeID(r.PathValue("id"))
-	if err != nil {
-		serverError(w, err)
-		return
-	}
+	var up, down int
 	switch r.FormValue("value") {
 	case "up":
-		vote.Up++
+		up = 1
 	case "down":
-		vote.Down++
+		down = 1
 	default:
 		http.Error(w, "the vote must be up or down", http.StatusBadRequest)
 		return
 	}
-	if err := app.votes.Save(vote); err != nil {
+	if err := app.votes.Add(r.PathValue("id"), up, down); err != nil {
 		serverError(w, err)
 		return
 	}

@@ -13,14 +13,25 @@ import (
 // only gets a cookie with a long random session id.
 //
 // This is deliberately simple. It forgets all sessions when the program
-// restarts, and it cannot be shared by several servers. Real applications
-// keep sessions in a database or use a library such as
+// restarts, it cannot be shared by several servers, and it starts a session
+// for every visitor -- also for a program that never sends the cookie back,
+// whose sessions take up memory until they expire. Real applications keep
+// sessions in a database or use a library such as
 // github.com/alexedwards/scs.
 type sessionManager struct {
-	mu       sync.Mutex
-	sessions map[string]*session
-	lifetime time.Duration // how long an unused session stays alive
+	mu        sync.Mutex
+	sessions  map[string]*session
+	lifetime  time.Duration // how long a session lives after it was started or renewed
+	lastSweep time.Time     // when the expired sessions were last removed
+
+	// secure adds the Secure attribute to the session cookie, so that the
+	// browser sends it only over HTTPS. Set it to true in production. It is
+	// false by default, because the exercises are run over plain HTTP.
+	secure bool
 }
+
+// sweepInterval is how often the expired sessions are removed from memory.
+const sweepInterval = time.Minute
 
 type session struct {
 	id      string
@@ -33,7 +44,7 @@ const sessionCookieName = "session_id"
 type sessionContextKey struct{}
 
 func newSessionManager() *sessionManager {
-	return &sessionManager{sessions: map[string]*session{}, lifetime: 24 * time.Hour}
+	return &sessionManager{sessions: map[string]*session{}, lifetime: 24 * time.Hour, lastSweep: time.Now()}
 }
 
 // Middleware finds the session of each request -- or starts a new one --
@@ -63,7 +74,6 @@ func (m *sessionManager) find(r *http.Request) *session {
 		delete(m.sessions, cookie.Value)
 		return nil
 	}
-	s.expires = time.Now().Add(m.lifetime)
 	return s
 }
 
@@ -71,13 +81,30 @@ func (m *sessionManager) find(r *http.Request) *session {
 func (m *sessionManager) start(w http.ResponseWriter) *session {
 	s := &session{id: rand.Text(), values: map[string]any{}, expires: time.Now().Add(m.lifetime)}
 	m.mu.Lock()
+	m.sweep()
 	m.sessions[s.id] = s
 	m.mu.Unlock()
-	setSessionCookie(w, s.id, int(m.lifetime.Seconds()))
+	m.setSessionCookie(w, s.id, int(m.lifetime.Seconds()))
 	return s
 }
 
-func setSessionCookie(w http.ResponseWriter, id string, maxAge int) {
+// sweep removes the expired sessions, at most once in sweepInterval.
+// Without it, the session of a browser that never returns would stay in
+// memory forever. The caller must hold m.mu.
+func (m *sessionManager) sweep() {
+	now := time.Now()
+	if now.Sub(m.lastSweep) < sweepInterval {
+		return
+	}
+	m.lastSweep = now
+	for id, s := range m.sessions {
+		if now.After(s.expires) {
+			delete(m.sessions, id)
+		}
+	}
+}
+
+func (m *sessionManager) setSessionCookie(w http.ResponseWriter, id string, maxAge int) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookieName,
 		Value:    id,
@@ -85,6 +112,7 @@ func setSessionCookie(w http.ResponseWriter, id string, maxAge int) {
 		MaxAge:   maxAge,
 		HttpOnly: true,                 // JavaScript cannot read the cookie
 		SameSite: http.SameSiteLaxMode, // not sent with cross-site POST requests
+		Secure:   m.secure,             // sent only over HTTPS, when switched on
 	})
 }
 
@@ -127,8 +155,9 @@ func (m *sessionManager) Renew(w http.ResponseWriter, r *http.Request) {
 	s := current(r)
 	delete(m.sessions, s.id)
 	s.id = rand.Text()
+	s.expires = time.Now().Add(m.lifetime)
 	m.sessions[s.id] = s
-	setSessionCookie(w, s.id, int(m.lifetime.Seconds()))
+	m.setSessionCookie(w, s.id, int(m.lifetime.Seconds()))
 }
 
 // Destroy ends the session and tells the browser to forget its cookie.
@@ -138,5 +167,5 @@ func (m *sessionManager) Destroy(w http.ResponseWriter, r *http.Request) {
 	s := current(r)
 	delete(m.sessions, s.id)
 	s.values = map[string]any{}
-	setSessionCookie(w, "", -1)
+	m.setSessionCookie(w, "", -1)
 }

@@ -46,8 +46,20 @@ func (app *application) login(w http.ResponseWriter, r *http.Request) {
 
 // safeNext accepts only paths within this application, so that a link to
 // the login page cannot send the user to another site after logging in.
+// Anything else is replaced with the front page.
 func safeNext(next string) string {
-	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, `/\`) {
+	if !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") {
+		return "/" // not a path, or an address on another host
+	}
+	for _, c := range next {
+		// Browsers treat a backslash like a slash, and remove tabs and line
+		// breaks from an address before reading it: "/\t/evil.example"
+		// would be read as "//evil.example".
+		if c == '\\' || c < 0x20 || c == 0x7f {
+			return "/"
+		}
+	}
+	if u, err := url.Parse(next); err != nil || u.Scheme != "" || u.Host != "" {
 		return "/"
 	}
 	return next

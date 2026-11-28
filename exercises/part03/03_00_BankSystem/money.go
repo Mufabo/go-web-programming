@@ -32,24 +32,29 @@ func (c Cents) String() string {
 	return fmt.Sprintf("%s%d.%02d", sign, c/100, c%100)
 }
 
-// parseCents parses an amount such as "12", "12.3" or "12.30".
+// parseCents parses an amount such as "12", "12.3" or "12.30". Both sides
+// of the decimal point must consist of digits only: strconv.ParseInt would
+// also accept a sign, and so read "1.+5" as 1.05.
 func parseCents(s string) (Cents, error) {
 	whole, fraction, _ := strings.Cut(strings.TrimSpace(s), ".")
+	if strings.HasPrefix(whole, "-") {
+		return 0, errors.New("the amount must not be negative")
+	}
+	if !isDigits(whole) || (fraction != "" && !isDigits(fraction)) {
+		return 0, errors.New("the amount must be a number such as 12 or 12.30")
+	}
 	if len(fraction) > 2 {
 		return 0, errors.New("at most two decimals")
 	}
 	units, err := strconv.ParseInt(whole, 10, 64)
 	if err != nil {
-		return 0, err
+		return 0, err // too many digits for an int64
 	}
 	cents := int64(0)
 	if fraction != "" {
-		if cents, err = strconv.ParseInt((fraction + "0")[:2], 10, 64); err != nil || cents < 0 {
-			return 0, errors.New("invalid decimals")
+		if cents, err = strconv.ParseInt((fraction + "0")[:2], 10, 64); err != nil {
+			return 0, err
 		}
-	}
-	if units < 0 || strings.HasPrefix(whole, "-") {
-		return 0, errors.New("the amount must not be negative")
 	}
 	// Compare before multiplying: once units*100 has overflowed, it is
 	// too late to notice.
@@ -61,4 +66,14 @@ func parseCents(s string) (Cents, error) {
 		return 0, errors.New("the amount is too large")
 	}
 	return amount, nil
+}
+
+// isDigits reports whether s is one or more of the digits 0 to 9.
+func isDigits(s string) bool {
+	for _, r := range s {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return s != ""
 }

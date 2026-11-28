@@ -73,8 +73,12 @@ func (repo *bankRepository) Save(name string) error {
 }
 
 // AddBranch adds a branch to the bank with the given id. The foreign key
-// branch.bank_id makes the database reject a bank that does not exist.
+// branch.bank_id makes the database reject a bank that does not exist;
+// AddBranch reports that as errNoSuchBank.
 func (repo *bankRepository) AddBranch(bankID int64, address string) error {
 	_, err := repo.db.Exec("INSERT INTO branch (address, bank_id) VALUES (?, ?)", address, bankID)
+	if isForeignKeyViolation(err) {
+		return errNoSuchBank
+	}
 	return err
 }

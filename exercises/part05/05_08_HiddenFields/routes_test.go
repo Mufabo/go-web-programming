@@ -98,6 +98,7 @@ func TestMessagesRequireLogin(t *testing.T) {
 
 func TestWrongPasswordIsRejected(t *testing.T) {
 	_, handler := testApp(t)
+	loggedIn(t, handler, "user", "password") // the right password is accepted
 	for _, attempt := range [][2]string{{"Onni", "v123"}, {"user", "pat"}, {"postman", "password"}} {
 		if code, _ := newClient(t, handler).post("/login", url.Values{"username": {attempt[0]}, "password": {attempt[1]}}); code != http.StatusUnauthorized {
 			t.Errorf("logging in as %s/%s should fail with 401, got %d", attempt[0], attempt[1], code)

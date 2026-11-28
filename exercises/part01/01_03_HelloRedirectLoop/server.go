@@ -10,6 +10,7 @@ import (
 //
 //	HTTP/1.1 302 Found
 //	Location: http://localhost:8080
+//	Content-Length: 0
 //
 // except a request to /quit, after which serve returns nil.
 func serve(listener net.Listener) error {
