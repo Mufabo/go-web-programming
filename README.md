@@ -48,6 +48,8 @@ docker run --rm -it -p 8080:8080 -v "$PWD":/workspaces/go-web-programming -w /wo
 
 An exercise server inside the container must then listen on all interfaces, which `:8080` already does.
 
+Delve can start a program or a test (`dlv debug`, `dlv test`, or the editor's debugger) without further setup. Attaching to a process that is already running needs the `SYS_PTRACE` capability and root: the dev container adds the capability, so `sudo dlv attach <pid>` works there. With plain `docker run`, add `--cap-add=SYS_PTRACE`.
+
 ## Building the book
 
 The book is built into an EPUB with [pandoc](https://pandoc.org/):

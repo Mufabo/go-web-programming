@@ -7,6 +7,10 @@
     "context": ".."
   },
   "remoteUser": "dev",
+  // Lets Delve attach to a process that is already running
+  // (sudo dlv attach <pid>). Starting a program or a test under the
+  // debugger works without it.
+  "capAdd": ["SYS_PTRACE"],
   // The exercise servers listen on port 8080; the profiler of Chapter 7 on 6060.
   "forwardPorts": [8080, 6060],
   "portsAttributes": {
