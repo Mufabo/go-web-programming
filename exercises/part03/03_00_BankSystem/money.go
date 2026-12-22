@@ -32,15 +32,16 @@ func (c Cents) String() string {
 	return fmt.Sprintf("%s%d.%02d", sign, c/100, c%100)
 }
 
-// parseCents parses an amount such as "12", "12.3" or "12.30". Both sides
-// of the decimal point must consist of digits only: strconv.ParseInt would
-// also accept a sign, and so read "1.+5" as 1.05.
+// parseCents parses an amount such as "12", "12.3" or "12.30". The whole
+// part must consist of digits only, and so must the decimals if there is a
+// decimal point: "12." and ".5" are refused, and so is "1.+5", which
+// strconv.ParseInt alone would read as 1.05, because it accepts a sign.
 func parseCents(s string) (Cents, error) {
-	whole, fraction, _ := strings.Cut(strings.TrimSpace(s), ".")
+	whole, fraction, hasPoint := strings.Cut(strings.TrimSpace(s), ".")
 	if strings.HasPrefix(whole, "-") {
 		return 0, errors.New("the amount must not be negative")
 	}
-	if !isDigits(whole) || (fraction != "" && !isDigits(fraction)) {
+	if !isDigits(whole) || (hasPoint && !isDigits(fraction)) {
 		return 0, errors.New("the amount must be a number such as 12 or 12.30")
 	}
 	if len(fraction) > 2 {
@@ -51,7 +52,7 @@ func parseCents(s string) (Cents, error) {
 		return 0, err // too many digits for an int64
 	}
 	cents := int64(0)
-	if fraction != "" {
+	if hasPoint {
 		if cents, err = strconv.ParseInt((fraction + "0")[:2], 10, 64); err != nil {
 			return 0, err
 		}

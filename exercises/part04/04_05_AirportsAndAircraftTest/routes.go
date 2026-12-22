@@ -2,6 +2,7 @@ package main
 
 import (
 	"database/sql"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -71,7 +72,12 @@ func (app *application) listAirports(w http.ResponseWriter, r *http.Request) {
 func (app *application) createAirport(w http.ResponseWriter, r *http.Request) {
 	identifier := strings.TrimSpace(r.FormValue("identifier"))
 	name := strings.TrimSpace(r.FormValue("name"))
-	if err := app.airports.Create(identifier, name); err != nil {
+	err := app.airports.Create(identifier, name)
+	if errors.Is(err, errDuplicateAirport) {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err != nil {
 		serverError(w, err)
 		return
 	}
@@ -89,7 +95,16 @@ func (app *application) assignAirport(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad airport", http.StatusBadRequest)
 		return
 	}
-	if err := app.aircraft.SetAirport(aircraftID, airportID); err != nil {
+	// The aircraft is named in the address and the airport in the form: an
+	// address that names nothing is 404, a form value that names nothing 400.
+	switch err := app.aircraft.SetAirport(aircraftID, airportID); {
+	case errors.Is(err, errNoSuchAircraft):
+		http.NotFound(w, r)
+		return
+	case errors.Is(err, errNoSuchAirport):
+		http.Error(w, "choose an airport", http.StatusBadRequest)
+		return
+	case err != nil:
 		serverError(w, err)
 		return
 	}

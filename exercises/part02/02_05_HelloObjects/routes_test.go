@@ -2,11 +2,13 @@ package main
 
 import (
 	"crypto/rand"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -70,6 +72,29 @@ func TestAddedItemsAreShownOnce(t *testing.T) {
 			if strings.Count(body, it.Name) != 1 || strings.Count(body, it.Type) != 1 {
 				t.Fatalf("the page should show the name %q and the type %q exactly once", it.Name, it.Type)
 			}
+		}
+	}
+}
+
+// The server runs handlers at the same time, in different goroutines. This
+// test makes many requests at once. Run it with "go test -race": Go then
+// reports every place where the slice of items is used without the mutex.
+func TestRequestsAtTheSameTime(t *testing.T) {
+	handler := newApplication().routes()
+
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			send(handler, http.MethodPost, "/", url.Values{"name": {fmt.Sprintf("hat-%02d", i)}, "type": {"busy"}})
+			send(handler, http.MethodGet, "/", nil)
+		})
+	}
+	wg.Wait()
+
+	body := page(t, handler, "/")
+	for i := range 20 {
+		if want := fmt.Sprintf("hat-%02d", i); !strings.Contains(body, want) {
+			t.Errorf("the page should show %q, which was added while other requests were running", want)
 		}
 	}
 }

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -33,7 +34,7 @@ func TestScoresBelongToTheirGame(t *testing.T) {
 	a.expectStatus(a.call(http.MethodGet, fmt.Sprintf("/games/b/scores/%d", score.ID), "", nil), http.StatusNotFound, "GET a score through another game")
 
 	var empty []Score
-	if response := a.call(http.MethodGet, "/games/b/scores", "", &empty); response.Body.String() != "[]" {
+	if response := a.call(http.MethodGet, "/games/b/scores", "", &empty); strings.TrimSpace(response.Body.String()) != "[]" {
 		t.Errorf("a game without scores should list an empty array [], got %s", response.Body.String())
 	}
 	a.expectStatus(a.call(http.MethodGet, "/games/nonexistent/scores", "", nil), http.StatusNotFound, "scores of a missing game")
@@ -70,13 +71,26 @@ func TestDeleteScores(t *testing.T) {
 func TestInvalidScores(t *testing.T) {
 	a := newAPI(t)
 	a.createGame("snake")
-	for _, body := range []string{
-		`{"nickname": "", "points": 5}`,
-		`{"nickname": "x", "points": "many"}`,
-		`{"nickname": "x", "points": 5, "cheat": true}`,
-	} {
-		if code := a.call(http.MethodPost, "/games/snake/scores", body, nil).Code; code != http.StatusBadRequest {
-			t.Errorf("POST /games/snake/scores with %s should be answered with 400, was %d", body, code)
+	cases := []struct {
+		body   string
+		status int
+	}{
+		// Well-formed JSON of the right shape that fails validation: 422.
+		{`{"nickname": "", "points": 5}`, http.StatusUnprocessableEntity},
+		{`{"points": 5}`, http.StatusUnprocessableEntity},
+		// A body that readJSON does not accept: 400.
+		{`{"nickname": "x", "points": "many"}`, http.StatusBadRequest},
+		{`{"nickname": "x", "points": 5, "cheat": true}`, http.StatusBadRequest},
+	}
+	for _, c := range cases {
+		var body map[string]string
+		response := a.call(http.MethodPost, "/games/snake/scores", c.body, &body)
+		if response.Code != c.status {
+			t.Errorf("POST /games/snake/scores with %s should be answered with %d, was %d", c.body, c.status, response.Code)
+		}
+		if body["error"] == "" {
+			t.Errorf("POST /games/snake/scores with %s should answer with a JSON object with an error message, got %s", c.body, response.Body.String())
 		}
 	}
+	a.expectStatus(a.call(http.MethodGet, "/games/snake/scores/first", "", nil), http.StatusNotFound, "GET a score whose id is not a number")
 }

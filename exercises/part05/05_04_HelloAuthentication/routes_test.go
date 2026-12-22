@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // client is a test client that remembers cookies between requests, like a
@@ -130,6 +132,54 @@ func TestCorrectPasswordLogsIn(t *testing.T) {
 	}
 	if code, body := maxwell.get("/messages"); code != http.StatusOK || !strings.Contains(body, "Jeff Davis") {
 		t.Error("after logging in, Maxwell should see the messages")
+	}
+}
+
+func TestLoginPageRemembersWhereTheVisitorWasGoing(t *testing.T) {
+	_, handler := testApp(t)
+	visitor := newClient(t, handler)
+	location := visitor.do(http.MethodGet, "/messages", nil).Header().Get("Location")
+	if !strings.HasPrefix(location, "/login?next=") {
+		t.Fatalf("an anonymous visitor to /messages should be redirected to /login?next=..., got %q", location)
+	}
+	if _, body := visitor.get(location); !strings.Contains(body, `name="next" value="/messages"`) {
+		t.Errorf("GET %s should show the login form with /messages in its hidden field next: pass the query parameter next to the page", location)
+	}
+}
+
+func TestLoginDoesNotRedirectToOtherSites(t *testing.T) {
+	_, handler := testApp(t)
+	for _, next := range []string{"https://evil.example", "//evil.example", "/\t/evil.example"} {
+		form := url.Values{"username": {"maxwell_smart"}, "password": {"kenkapuhelin"}, "next": {next}}
+		if code, location := newClient(t, handler).post("/login", form); !isRedirect(code) || location != "/" {
+			t.Errorf("a login with next=%q should redirect to the front page, /; got %d %q (use safeNext)", next, code, location)
+		}
+	}
+}
+
+func TestPasswordIsStoredAsBcryptHash(t *testing.T) {
+	db, _ := testApp(t)
+	app := newApplication(db)
+	if _, err := bcrypt.Cost(app.passwordHash); err != nil {
+		t.Fatalf("newApplication should store the bcrypt hash of Maxwell's password in app.passwordHash: %v", err)
+	}
+	if bcrypt.CompareHashAndPassword(app.passwordHash, []byte("kenkapuhelin")) != nil {
+		t.Fatal("app.passwordHash should be the hash of the password kenkapuhelin")
+	}
+
+	// The login handler must compare with the hash, not with the password
+	// written in the code: when the hash changes, so does the password.
+	hash, err := bcrypt.GenerateFromPassword([]byte("a new password"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.passwordHash = hash
+	handler := app.routes()
+	if code, _ := login(newClient(t, handler), "maxwell_smart", "a new password"); !isRedirect(code) {
+		t.Errorf("the login handler should check the password with bcrypt.CompareHashAndPassword and app.passwordHash; a login with the password of a changed hash got status %d", code)
+	}
+	if code, _ := login(newClient(t, handler), "maxwell_smart", "kenkapuhelin"); code != http.StatusUnauthorized {
+		t.Errorf("after the hash has changed, the old password should be answered with 401, got %d", code)
 	}
 }
 

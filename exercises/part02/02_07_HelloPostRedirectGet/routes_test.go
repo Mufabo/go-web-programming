@@ -1,11 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -67,5 +69,28 @@ func TestPostDoesNotRenderPage(t *testing.T) {
 	response := send(newApplication().routes(), http.MethodPost, "/", url.Values{"data": {"Hello"}})
 	if strings.Contains(response.Body.String(), "<html") {
 		t.Error("the answer to a POST request should be a redirect, not the page itself")
+	}
+}
+
+// The server runs handlers at the same time, in different goroutines. This
+// test makes many requests at once. Run it with "go test -race": Go then
+// reports every place where the slice of notes is used without the mutex.
+func TestRequestsAtTheSameTime(t *testing.T) {
+	handler := newApplication().routes()
+
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			send(handler, http.MethodPost, "/", url.Values{"data": {fmt.Sprintf("note-%02d", i)}})
+			send(handler, http.MethodGet, "/", nil)
+		})
+	}
+	wg.Wait()
+
+	body := page(t, handler, "/")
+	for i := range 20 {
+		if want := fmt.Sprintf("note-%02d", i); !strings.Contains(body, want) {
+			t.Errorf("the page should show %q, which was added while other requests were running", want)
+		}
 	}
 }

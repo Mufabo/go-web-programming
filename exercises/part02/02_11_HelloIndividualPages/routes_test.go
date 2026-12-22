@@ -2,12 +2,14 @@ package main
 
 import (
 	"crypto/rand"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -94,5 +96,33 @@ func TestWizardHatHasAPage(t *testing.T) {
 func TestUnknownItemIsNotFound(t *testing.T) {
 	if code := send(newApplication().routes(), http.MethodGet, "/no-such-item", nil).Code; code != http.StatusNotFound {
 		t.Errorf("GET /no-such-item: status should be 404, was %d", code)
+	}
+}
+
+// The server runs handlers at the same time, in different goroutines. This
+// test makes many requests at once. Run it with "go test -race": Go then
+// reports every place where the slice of items is used without the mutex.
+func TestRequestsAtTheSameTime(t *testing.T) {
+	handler := newApplication().routes()
+	wizardHat := linkTo(t, handler, "Wizard hat")
+
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			send(handler, http.MethodPost, "/", url.Values{"name": {fmt.Sprintf("hat-%02d", i)}, "type": {"busy"}})
+			send(handler, http.MethodGet, wizardHat, nil)
+		})
+	}
+	wg.Wait()
+
+	if body := page(t, handler, wizardHat); !strings.Contains(body, "pointy") {
+		t.Error("the page of the wizard hat should still show its type, pointy")
+	}
+
+	body := page(t, handler, "/")
+	for i := range 20 {
+		if want := fmt.Sprintf("hat-%02d", i); !strings.Contains(body, want) {
+			t.Errorf("the page should show %q, which was added while other requests were running", want)
+		}
 	}
 }

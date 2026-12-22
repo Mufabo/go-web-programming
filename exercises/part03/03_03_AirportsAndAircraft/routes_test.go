@@ -7,13 +7,19 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 // send makes a request to handler and returns the recorded response.
 // If form is not nil, it is sent as the body of the request, the way a
 // browser sends a submitted HTML form.
+//
+// The handler gets five seconds to answer. A handler that never answers is
+// almost always waiting for the one database connection; without the limit,
+// go test would sit silent for ten minutes before giving up.
 func send(handler http.Handler, method, target string, form url.Values) *httptest.ResponseRecorder {
 	var body io.Reader
 	if form != nil {
@@ -24,9 +30,29 @@ func send(handler http.Handler, method, target string, form url.Values) *httptes
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, request)
-	return recorder
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		handler.ServeHTTP(recorder, request)
+	}()
+	select {
+	case <-done:
+		return recorder
+	case <-time.After(5 * time.Second):
+		fmt.Fprintf(os.Stderr, hungMessage, method, target)
+		os.Exit(1)
+		return nil
+	}
 }
+
+const hungMessage = `
+FAIL: %s %s did not answer within 5 seconds.
+The handler is probably waiting for the database connection, which something
+else is still holding. There is only one connection. The two usual causes:
+  - a query is run inside a "for rows.Next()" loop: read all the rows and
+    close them first, then run the next query;
+  - inside a transaction, a statement is run with repo.db instead of tx.
+`
 
 // page fetches target with GET, checks that the status is 200 and returns the body.
 func page(t *testing.T, handler http.Handler, target string) string {
@@ -168,5 +194,41 @@ func TestAircraftReferencesExistingAirport(t *testing.T) {
 
 	if _, err := db.Exec("INSERT INTO aircraft (name, airport_id) VALUES ('X', 12345)"); err == nil {
 		t.Error("aircraft.airport_id should be a foreign key to airport")
+	}
+}
+
+func TestAssigningWhatDoesNotExistIsRefused(t *testing.T) {
+	db := testDatabase(t)
+	handler := newApplication(db).routes()
+	aircraftID, airportID := setup(t, db, handler)
+	submit(t, handler, "/aircraft", url.Values{"name": {"OH-LOL"}}, "/aircraft")
+	var otherID int64
+	if err := db.QueryRow("SELECT id FROM aircraft WHERE name = 'OH-LOL'").Scan(&otherID); err != nil {
+		t.Fatal(err)
+	}
+	assign(t, handler, aircraftID, airportID) // a valid assignment works
+
+	for _, test := range []struct {
+		why      string
+		aircraft int64
+		airport  string
+		want     int
+	}{
+		{"an aircraft id in the path that matches no aircraft", 12345, fmt.Sprint(airportID), http.StatusNotFound},
+		{"an airportId in the form that matches no airport", otherID, "12345", http.StatusBadRequest},
+		{"an airportId in the form that is not a number", otherID, "Batman", http.StatusBadRequest},
+	} {
+		target := fmt.Sprintf("/aircraft/%d/airport", test.aircraft)
+		if code := send(handler, http.MethodPost, target, url.Values{"airportId": {test.airport}}).Code; code != test.want {
+			t.Errorf("%s should be answered with %d, was %d", test.why, test.want, code)
+		}
+	}
+
+	var stored sql.NullInt64
+	if err := db.QueryRow("SELECT airport_id FROM aircraft WHERE id = ?", otherID).Scan(&stored); err != nil {
+		t.Fatal(err)
+	}
+	if stored.Valid {
+		t.Errorf("a refused assignment should leave the aircraft without a home airport, but airport_id is %d", stored.Int64)
 	}
 }

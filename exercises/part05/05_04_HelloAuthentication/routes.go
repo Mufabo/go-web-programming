@@ -6,9 +6,16 @@ import (
 	"strings"
 )
 
+// maxwell is the only user of the application.
+const maxwell = "maxwell_smart"
+
 type application struct {
 	sessions *sessionManager
 	db       *sql.DB
+
+	// passwordHash is the bcrypt hash of Maxwell's password. Compute it in
+	// newApplication; the login handler compares passwords with it.
+	passwordHash []byte
 }
 
 func newApplication(db *sql.DB) *application {

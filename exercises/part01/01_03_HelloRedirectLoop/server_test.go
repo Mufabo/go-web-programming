@@ -59,6 +59,37 @@ func TestRedirectsEveryRequest(t *testing.T) {
 	}
 }
 
+// A server must read the whole request -- the request line and the headers,
+// up to the empty line -- before it answers. Here the test sends everything
+// but the empty line and waits: nothing may come back yet.
+func TestAnswersOnlyAfterTheWholeRequest(t *testing.T) {
+	addr, _ := startServer(t)
+
+	conn, err := net.DialTimeout("tcp", addr, 2*time.Second)
+	if err != nil {
+		t.Fatalf("could not connect to the server: %v", err)
+	}
+	defer conn.Close()
+
+	fmt.Fprint(conn, "GET / HTTP/1.1\r\nHost: localhost\r\nUser-Agent: test\r\n")
+
+	conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+	if n, _ := conn.Read(make([]byte, 1)); n > 0 {
+		t.Fatal("the server answered before the request had ended: read the header lines up to the empty line before writing the response")
+	}
+
+	fmt.Fprint(conn, "\r\n") // the empty line ends the request
+	conn.SetDeadline(time.Now().Add(3 * time.Second))
+	resp, err := http.ReadResponse(bufio.NewReader(conn), nil)
+	if err != nil {
+		t.Fatalf("the server did not send a valid HTTP response after the empty line: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusFound {
+		t.Errorf("status should be 302, was %d", resp.StatusCode)
+	}
+}
+
 func TestQuitStopsServer(t *testing.T) {
 	addr, done := startServer(t)
 

@@ -141,6 +141,32 @@ func TestOnlyRealGIFsAreStored(t *testing.T) {
 	}
 }
 
+func TestPostWithoutFileStoresNothing(t *testing.T) {
+	handler := testHandler(t)
+	uploadGIF(t, handler)
+	// A form that was sent without choosing a file.
+	response := send(handler, http.MethodPost, "/gifs", url.Values{})
+	if location := response.Header().Get("Location"); location != "/gifs" {
+		t.Errorf("POST /gifs without a file should still redirect to /gifs, redirected to %q (status %d)", location, response.Code)
+	}
+	if n := count(t, handler); n != 1 {
+		t.Errorf("a POST without a file should not store anything: the page should show 1 image, shows %d", n)
+	}
+}
+
+func TestTooLargeImagesAreNotStored(t *testing.T) {
+	handler := testHandler(t)
+	// A little over 5 MiB that starts like a real GIF image.
+	large := append(bytes.Clone(gifBytes), make([]byte, 5<<20+1024)...)
+	response := upload(handler, "/gifs", "large.gif", "image/gif", large)
+	if location := response.Header().Get("Location"); location != "/gifs" {
+		t.Errorf("POST /gifs should always redirect to /gifs, redirected to %q (status %d)", location, response.Code)
+	}
+	if n := count(t, handler); n != 0 {
+		t.Error("an upload of more than 5 MiB should not be stored: limit the body with http.MaxBytesReader")
+	}
+}
+
 func TestContentIsServedAsGIF(t *testing.T) {
 	handler := testHandler(t)
 	uploadGIF(t, handler)

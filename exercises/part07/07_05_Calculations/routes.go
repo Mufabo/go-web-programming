@@ -15,6 +15,10 @@ const (
 	statusFailed     = "FAILED"
 )
 
+// maxRunning is the number of calculations that may do their slow work at
+// the same time (Part 2 of the exercise).
+const maxRunning = 4
+
 type Calculation struct {
 	ID      int
 	Content string
@@ -27,6 +31,8 @@ type application struct {
 
 	mu           sync.Mutex
 	calculations []*Calculation
+	running      int // how many calculations are doing their slow work right now
+	peak         int // the highest value running has had
 
 	background sync.WaitGroup // the calculations that are still running
 }
@@ -89,8 +95,10 @@ func (app *application) create(w http.ResponseWriter, r *http.Request) {
 	app.calculations = append(app.calculations, calculation)
 	app.mu.Unlock()
 
-	// The calculation is done before the user gets an answer. Move the
-	// work to the background, so that the user is redirected right away.
+	// The calculation is done before the user gets an answer. Part 1: move
+	// the work to the background, so that the user is redirected right
+	// away. Part 2: let at most maxRunning calculations be inside process
+	// at the same time.
 	app.process(calculation.ID)
 
 	http.Redirect(w, r, "/calculations/"+strconv.Itoa(calculation.ID), http.StatusSeeOther)
@@ -101,6 +109,8 @@ func (app *application) create(w http.ResponseWriter, r *http.Request) {
 func (app *application) process(id int) {
 	app.mu.Lock()
 	content := app.calculations[id-1].Content
+	app.running++
+	app.peak = max(app.peak, app.running)
 	app.mu.Unlock()
 
 	time.Sleep(app.delay) // the heavy work
@@ -115,9 +125,18 @@ func (app *application) process(id int) {
 	}
 
 	app.mu.Lock()
+	app.running--
 	app.calculations[id-1].Result = sum
 	app.calculations[id-1].Status = status
 	app.mu.Unlock()
+}
+
+// peakRunning returns the highest number of calculations that have been
+// doing their slow work at the same moment. The tests call it.
+func (app *application) peakRunning() int {
+	app.mu.Lock()
+	defer app.mu.Unlock()
+	return app.peak
 }
 
 // waitForBackgroundWork returns when every calculation that has been

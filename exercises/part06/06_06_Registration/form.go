@@ -16,8 +16,8 @@ import (
 // leaves the field as it is. Only the body of the request is read, not the
 // parameters in its address.
 //
-// This is a small version of what Spring's @ModelAttribute does, and of
-// what libraries such as github.com/go-playground/form do.
+// This is a small version of what libraries such as
+// github.com/go-playground/form do.
 func bindForm(r *http.Request, dst any) error {
 	if err := r.ParseForm(); err != nil {
 		return err

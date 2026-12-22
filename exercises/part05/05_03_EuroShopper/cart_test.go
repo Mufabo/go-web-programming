@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sync"
 	"testing"
 )
 
@@ -43,5 +44,26 @@ func TestAddSeveralItems(t *testing.T) {
 	cart.Clear()
 	if len(cart.Items()) != 0 || cart.Total() != 0 {
 		t.Error("Clear should empty the cart")
+	}
+}
+
+// Two requests of the same user can use the cart at the same time, for
+// example from two browser tabs. Run this test with "go test -race": the
+// race detector reports a cart that does not protect its data with its mutex.
+func TestCartCanBeUsedByManyRequestsAtOnce(t *testing.T) {
+	cart := newShoppingCart()
+	var wg sync.WaitGroup
+	for range 50 {
+		wg.Go(func() {
+			cart.Add(carrot)
+			cart.Add(turnip)
+			cart.Items()
+			cart.Entries()
+			cart.Total()
+		})
+	}
+	wg.Wait()
+	if items := cart.Items(); items[carrot] != 50 || items[turnip] != 50 {
+		t.Errorf("after 50 simultaneous additions of a carrot and a turnip the cart should hold 50 of each, holds %v", items)
 	}
 }

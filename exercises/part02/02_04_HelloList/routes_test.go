@@ -1,11 +1,13 @@
 package main
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -78,5 +80,28 @@ func TestContentFromFormIsAddedToList(t *testing.T) {
 		notYetAdded = notYetAdded[1:]
 		submit(t, handler, "/", url.Values{"content": {next}}, "/")
 		added = append(added, next)
+	}
+}
+
+// The server runs handlers at the same time, in different goroutines. This
+// test makes many requests at once. Run it with "go test -race": Go then
+// reports every place where the list is used without the mutex.
+func TestRequestsAtTheSameTime(t *testing.T) {
+	handler := newApplication().routes()
+
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			send(handler, http.MethodPost, "/", url.Values{"content": {fmt.Sprintf("value-%02d", i)}})
+			send(handler, http.MethodGet, "/", nil)
+		})
+	}
+	wg.Wait()
+
+	body := page(t, handler, "/")
+	for i := range 20 {
+		if want := fmt.Sprintf("value-%02d", i); !strings.Contains(body, want) {
+			t.Errorf("the page should show %q, which was added while other requests were running", want)
+		}
 	}
 }

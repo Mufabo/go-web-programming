@@ -124,6 +124,29 @@ func TestUploadedFileIsListed(t *testing.T) {
 	}
 }
 
+func TestPostWithoutFileIsBadRequest(t *testing.T) {
+	handler := testHandler(t)
+	// A form that was sent without choosing a file.
+	if code := send(handler, http.MethodPost, "/files", url.Values{}).Code; code != http.StatusBadRequest {
+		t.Errorf("POST /files without a file: status should be 400, was %d", code)
+	}
+	if !strings.Contains(page(t, handler, "/files"), "No files") {
+		t.Error("a POST without a file should not store anything")
+	}
+}
+
+func TestTooLargeFileIsBadRequest(t *testing.T) {
+	handler := testHandler(t)
+	large := make([]byte, 10<<20+1024) // a little over 10 MiB
+	response := upload(handler, "/files", "large.bin", "application/octet-stream", large)
+	if response.Code != http.StatusBadRequest {
+		t.Errorf("POST /files with more than 10 MiB: status should be 400, was %d: limit the body with http.MaxBytesReader", response.Code)
+	}
+	if strings.Contains(page(t, handler, "/files"), "large.bin") {
+		t.Error("a file of more than 10 MiB should not be stored")
+	}
+}
+
 func TestDownloadReturnsTheFile(t *testing.T) {
 	handler := testHandler(t)
 	content := "GIF89a" + rand.Text()

@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -113,6 +114,71 @@ func TestFlushCaches(t *testing.T) {
 	}
 	if body := get(t, handler, fmt.Sprintf("/locations/%d", id)); !strings.Contains(body, "Kumpula campus") {
 		t.Error("after POST /flushcaches, single locations should be read from the database again")
+	}
+}
+
+// A location that does not exist must not be remembered as missing: the
+// institute's other systems may add it a moment later.
+func TestMissingLocationIsNotCached(t *testing.T) {
+	db, handler := testApp(t)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/locations/7", nil))
+	if recorder.Code != http.StatusNotFound {
+		t.Fatalf("GET /locations/7 should answer 404 while there is no such location, was %d", recorder.Code)
+	}
+	if _, err := db.Exec("INSERT INTO location (id, name, latitude, longitude) VALUES (7, 'Viikki', 60.2, 25.0)"); err != nil {
+		t.Fatal(err)
+	}
+	recorder = httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/locations/7", nil))
+	if recorder.Code != http.StatusOK || !strings.Contains(recorder.Body.String(), "<h2>Viikki</h2>") {
+		t.Errorf("a location that did not exist must not be cached: once it is in the database, GET /locations/7 should show it, got status %d", recorder.Code)
+	}
+}
+
+// Many requests use the service at the same time. Without a mutex around
+// the cache this test fails when the race detector is on: go test -race
+func TestServiceIsSafeForConcurrentUse(t *testing.T) {
+	db, handler := testApp(t)
+	first := insert(t, db, "Kumpula")
+	second := insert(t, db, "Otaniemi")
+
+	request := func(method, target, body string) {
+		r := httptest.NewRequest(method, target, strings.NewReader(body))
+		if body != "" {
+			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		}
+		handler.ServeHTTP(httptest.NewRecorder(), r)
+	}
+
+	var group sync.WaitGroup
+	for worker := range 8 {
+		group.Go(func() {
+			for round := range 25 {
+				request(http.MethodGet, "/locations", "")
+				request(http.MethodGet, fmt.Sprintf("/locations/%d", first), "")
+				request(http.MethodGet, fmt.Sprintf("/locations/%d", second), "")
+				if round%5 == 0 {
+					name := fmt.Sprintf("Station %d-%d", worker, round)
+					request(http.MethodPost, "/locations", url.Values{"name": {name}, "latitude": {"60"}, "longitude": {"25"}}.Encode())
+				}
+				if round%7 == 0 {
+					request(http.MethodPost, "/flushcaches", "")
+				}
+			}
+		})
+	}
+	group.Wait()
+
+	// One more location, added when everything is quiet, empties the cache.
+	request(http.MethodPost, "/locations", url.Values{"name": {"Last"}, "latitude": {"60"}, "longitude": {"25"}}.Encode())
+	body := get(t, handler, "/locations")
+	for worker := range 8 {
+		for round := 0; round < 25; round += 5 {
+			if name := fmt.Sprintf("Station %d-%d", worker, round); !strings.Contains(body, name) {
+				t.Fatalf("after the concurrent requests, the list should show every location that was added; %q is missing", name)
+			}
+		}
 	}
 }
 

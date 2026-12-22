@@ -38,6 +38,18 @@ func matches(text, pattern string) bool {
 	return regexp.MustCompile(pattern).MatchString(text)
 }
 
+// registered reports whether the script passes the function called name to
+// addEventListener("click", ...): directly, or wrapped in a function that
+// calls it, as in () => name() or function () { name(); }. The call may be
+// spread over several lines.
+func registered(script, name string) bool {
+	listener := `addEventListener\(\s*` + q + `click` + q + `\s*,\s*`
+	direct := listener + name + `\b`
+	arrow := listener + `(async\s+)?(\(\s*\w*\s*\)|\w+)\s*=>\s*\{?\s*(return\s+)?` + name + `\s*\(`
+	function := listener + `(async\s+)?function\s*\w*\s*\(\s*\w*\s*\)\s*\{\s*(return\s+)?` + name + `\s*\(`
+	return matches(script, direct) || matches(script, arrow) || matches(script, function)
+}
+
 func TestScriptIsServedAsJavaScript(t *testing.T) {
 	response := get(t, "/static/calculator.js")
 	if ct := response.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/javascript") {
@@ -70,8 +82,8 @@ func TestScriptHasAllOperations(t *testing.T) {
 		if !matches(script, `getElementById\(\s*`+q+name+q+`\s*\)`) && !matches(script, `querySelector\(\s*`+q+`#`+name+q+`\s*\)`) {
 			t.Errorf(`calculator.js should find the button with document.getElementById("%s")`, name)
 		}
-		if !matches(script, `addEventListener\(\s*`+q+`click`+q+`\s*,[^;\n]*\b`+name+`\b`) {
-			t.Errorf(`calculator.js should register %s as a click handler: addEventListener("click", %s)`, name, name)
+		if !registered(script, name) {
+			t.Errorf(`calculator.js should register %s as a click handler with a call of its own: addEventListener("click", %s)`, name, name)
 		}
 	}
 	// An operator between two values, such as a - b or f(x) / f(y).

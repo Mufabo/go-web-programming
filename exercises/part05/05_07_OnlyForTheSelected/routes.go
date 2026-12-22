@@ -21,6 +21,7 @@ func newApplication(db *sql.DB) *application {
 		{"larry", []string{"USER"}},
 		{"moe", []string{"USER", "ADMIN"}},
 		{"curly", []string{"ADMIN"}},
+		{"shemp", []string{"GUEST"}},
 	}
 	for _, a := range accounts {
 		if err := app.users.Create(a.name, a.name, a.authorities...); err != nil { // the password is the name

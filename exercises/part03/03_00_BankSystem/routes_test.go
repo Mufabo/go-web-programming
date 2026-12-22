@@ -9,14 +9,20 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // send makes a request to handler and returns the recorded response.
 // If form is not nil, it is sent as the body of the request, the way a
 // browser sends a submitted HTML form.
+//
+// The handler gets five seconds to answer. A handler that never answers is
+// almost always waiting for the one database connection; without the limit,
+// go test would sit silent for ten minutes before giving up.
 func send(handler http.Handler, method, target string, form url.Values) *httptest.ResponseRecorder {
 	var body io.Reader
 	if form != nil {
@@ -27,9 +33,29 @@ func send(handler http.Handler, method, target string, form url.Values) *httptes
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, request)
-	return recorder
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		handler.ServeHTTP(recorder, request)
+	}()
+	select {
+	case <-done:
+		return recorder
+	case <-time.After(5 * time.Second):
+		fmt.Fprintf(os.Stderr, hungMessage, method, target)
+		os.Exit(1)
+		return nil
+	}
 }
+
+const hungMessage = `
+FAIL: %s %s did not answer within 5 seconds.
+The handler is probably waiting for the database connection, which something
+else is still holding. There is only one connection. The two usual causes:
+  - a query is run inside a "for rows.Next()" loop: read all the rows and
+    close them first, then run the next query;
+  - inside a transaction, a statement is run with repo.db instead of tx.
+`
 
 // page fetches target with GET, checks that the status is 200 and returns the body.
 func page(t *testing.T, handler http.Handler, target string) string {
@@ -66,7 +92,7 @@ func testDatabase(t *testing.T) *sql.DB {
 }
 
 func TestParseCents(t *testing.T) {
-	for input, want := range map[string]Cents{"12": 1200, "12.3": 1230, "12.34": 1234, "0.05": 5, "12.": 1200, " 7 ": 700} {
+	for input, want := range map[string]Cents{"12": 1200, "12.3": 1230, "12.34": 1234, "0.05": 5, " 7 ": 700} {
 		if got, err := parseCents(input); err != nil || got != want {
 			t.Errorf("parseCents(%q) = %v, %v; want %v", input, got, err, want)
 		}
@@ -76,7 +102,7 @@ func TestParseCents(t *testing.T) {
 	}
 	// "92233720368547759" times 100 overflows int64 and comes out negative.
 	// strconv.ParseInt accepts a sign, so "1.+5" must not be read as 1.05.
-	for _, input := range []string{"", "abc", "1.234", "-5", "1.-5", "1.+5", "+12", ".5", "1.5x", "1 2", "1000000000000.01", "92233720368547759", "9223372036854775807"} {
+	for _, input := range []string{"", "abc", "1.234", "-5", "1.-5", "1.+5", "+12", ".5", "12.", "1.5x", "1 2", "1000000000000.01", "92233720368547759", "9223372036854775807"} {
 		if _, err := parseCents(input); err == nil {
 			t.Errorf("parseCents(%q) should fail", input)
 		}
@@ -137,8 +163,9 @@ func TestMissingRowsAreNotServerErrors(t *testing.T) {
 		{"/accounts/1/owners/99", url.Values{}, http.StatusNotFound},
 		{"/accounts/77/deposit", url.Values{"amount": {"1"}}, http.StatusNotFound},
 		{"/accounts/77/transfer", url.Values{"toId": {"1"}, "amount": {"1"}}, http.StatusNotFound},
-		{"/accounts/1/transfer", url.Values{"toId": {"77"}, "amount": {"1"}}, http.StatusNotFound},
-		// ...and a form that cannot be accepted is 400 Bad Request.
+		// ...and a form that cannot be accepted is 400 Bad Request, also
+		// when the id that matches nothing comes from the form.
+		{"/accounts/1/transfer", url.Values{"toId": {"77"}, "amount": {"1"}}, http.StatusBadRequest},
 		{"/accounts", url.Values{"bankId": {"999"}}, http.StatusBadRequest},
 		{"/banks/1/branches", url.Values{"address": {"  "}}, http.StatusBadRequest},
 	} {
@@ -181,9 +208,10 @@ func TestHugePageNumberShowsFirstPage(t *testing.T) {
 	handler := newApplication(db).routes()
 	submit(t, handler, "/banks", url.Values{"name": {"Duckburg Savings"}}, "/banks")
 
-	// page*banksPerPage would overflow; the application falls back to page 0.
+	// page*banksPerPage would overflow; the application falls back to the
+	// first page, which the address calls page 0 and the reader sees as "Page 1".
 	body := page(t, handler, "/banks?page=9223372036854775807")
-	if !strings.Contains(body, "Page 0") || !strings.Contains(body, "Duckburg Savings") {
+	if !strings.Contains(body, "Page 1") || !strings.Contains(body, "Duckburg Savings") {
 		t.Error("a page number that is far too large should show the first page")
 	}
 	if strings.Contains(body, "page=-") {

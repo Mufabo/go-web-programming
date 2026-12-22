@@ -19,9 +19,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer db.Close()
 
 	app := newApplication(db)
 	log.Println("Listening on http://localhost:8080")
-	log.Fatal(http.ListenAndServe(":8080", app.routes()))
+	err = http.ListenAndServe(":8080", app.routes())
+	db.Close() // not deferred: log.Fatal exits at once and skips deferred calls
+	log.Fatal(err)
 }

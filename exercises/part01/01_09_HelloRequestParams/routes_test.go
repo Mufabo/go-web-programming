@@ -34,14 +34,14 @@ func expectNotFound(t *testing.T, target string) {
 	}
 }
 
-func TestHelloWithParam(t *testing.T) {
-	expectBody(t, "/hello?param=value", "Hello value")
-	expectBody(t, "/hello?param=test", "Hello test")
-}
-
 func TestParamsListsAllParametersSortedByName(t *testing.T) {
 	expectBody(t, "/params?ccc=3&aaa=1&ddd=4&bbb=2", "aaa=1\nbbb=2\nccc=3\nddd=4\n")
 	expectBody(t, "/params?y=bbb&x=aaa", "x=aaa\ny=bbb\n")
+}
+
+func TestRepeatedParameterShowsItsFirstValue(t *testing.T) {
+	expectBody(t, "/params?tag=go&tag=web", "tag=go\n")
+	expectBody(t, "/params?b=2&a=1&b=3", "a=1\nb=2\n")
 }
 
 func TestParamsWithoutParametersIsEmpty(t *testing.T) {

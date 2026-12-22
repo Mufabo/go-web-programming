@@ -21,6 +21,7 @@ type Account struct {
 
 var (
 	errNoSuchAccount     = errors.New("no such account")
+	errNoSuchTarget      = errors.New("no such target account")
 	errNoSuchBank        = errors.New("no such bank")
 	errInvalidAmount     = errors.New("the amount must be positive")
 	errInsufficientFunds = errors.New("insufficient funds")
@@ -150,7 +151,9 @@ func accountExists(ctx context.Context, q execQuerier, id int64) (bool, error) {
 }
 
 // Transfer moves amount from one account to another. Both updates happen
-// in one transaction: either both succeed, or neither does.
+// in one transaction: either both succeed, or neither does. A missing
+// source account is reported as errNoSuchAccount and a missing target
+// account as errNoSuchTarget, so that the handler can tell them apart.
 func (repo *accountRepository) Transfer(ctx context.Context, fromID, toID int64, amount Cents) error {
 	if amount <= 0 {
 		return errInvalidAmount // a negative amount would move money backwards
@@ -179,7 +182,9 @@ func (repo *accountRepository) Transfer(ctx context.Context, fromID, toID int64,
 
 	// If the deposit fails -- no such account, or a balance over the
 	// limit -- the early return rolls back the withdrawal above.
-	if err := credit(ctx, tx, toID, amount); err != nil {
+	if err := credit(ctx, tx, toID, amount); errors.Is(err, errNoSuchAccount) {
+		return errNoSuchTarget
+	} else if err != nil {
 		return err
 	}
 

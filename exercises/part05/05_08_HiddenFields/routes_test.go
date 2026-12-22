@@ -8,6 +8,8 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 // client is a test client that remembers cookies between requests, like a
@@ -102,6 +104,18 @@ func TestWrongPasswordIsRejected(t *testing.T) {
 	for _, attempt := range [][2]string{{"Onni", "v123"}, {"user", "pat"}, {"postman", "password"}} {
 		if code, _ := newClient(t, handler).post("/login", url.Values{"username": {attempt[0]}, "password": {attempt[1]}}); code != http.StatusUnauthorized {
 			t.Errorf("logging in as %s/%s should fail with 401, got %d", attempt[0], attempt[1], code)
+		}
+	}
+}
+
+func TestPasswordsAreStoredAsBcryptHashes(t *testing.T) {
+	users := newMemoryUsers()
+	for name, password := range map[string]string{"user": "password", "postman": "pat"} {
+		hash := users.hashes[name]
+		if _, err := bcrypt.Cost(hash); err != nil {
+			t.Errorf("users.hashes[%q] should be the bcrypt hash of the password of %s: %v", name, name, err)
+		} else if bcrypt.CompareHashAndPassword(hash, []byte(password)) != nil {
+			t.Errorf("users.hashes[%q] is not the hash of the password %q", name, password)
 		}
 	}
 }

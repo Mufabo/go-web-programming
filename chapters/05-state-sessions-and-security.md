@@ -2,22 +2,22 @@
 
 After this chapter you know what it means that HTTP is stateless, and how web applications remember their users anyway. You know what cookies are and what they are used for, and you know the main legal rules that apply to them. You can build applications that keep data in a session. You know the difference between authentication and authorization, and you can build applications that ask users to log in, store passwords safely, protect pages with middleware, and give different users different rights — both in what pages show and in what the server allows.
 
-The chapter is designed as about one week of work.
+Plan about a week for this chapter.
 
 ## 5.1 Stateless HTTP and Cookies
 
 > **Learning objectives**
 >
-> - You know the concept *statelessness*.
+> - You can explain what it means that HTTP is *stateless*.
 > - You know what cookies are and what they are used for.
 > - You can build an application that uses cookies and sessions to recognise its users.
 > - You know the main legal rules concerning cookies.
 
 HTTP is a *stateless* protocol. Every request is a separate unit that has nothing to do with earlier requests. The decision goes back to the very first versions of HTTP: the content of a web page could be spread over many servers, and if the protocol had to keep track of the user's state, all those servers would have had to share it — complicated and inefficient. Statelessness has turned out to be a good decision. Most web traffic is fetching content that does not change, so servers do not need to reserve resources for remembering users, and the authors of servers and browsers have not had to build mechanisms for it into the protocol.
 
-Many applications do need to recognise a user from one request to the next, though. A web shop must know whose shopping cart a request is about, and any service with logins must know who is logged in. A classic — and bad — way to do this has been to put an identifier in the address of every page, as a request parameter. The trouble is that anyone can edit the address.
+Many applications do need to recognise a user from one request to the next, though. A web shop must know whose shopping cart a request is about, and any service with logins must know who is logged in. A classic — and bad — way to do this has been to put an identifier in the address of every page, as a query parameter. The trouble is that anyone can edit the address.
 
-> **Case: a request parameter for identification.** In one web shop — fortunately years ago — the shopping cart was identified by a number passed as a request parameter in every address. Adding a product to the cart was easy, since every request carried the parameter. Unfortunately, the carts had been numbered sequentially: person 1 had cart 1, person 2 had cart 2, and so on. Since anyone could look at anyone's cart just by changing the number in the address, the contents of the carts were sometimes very interesting.
+> **Case: a query parameter for identification.** In one web shop — fortunately years ago — the shopping cart was identified by a number passed as a query parameter in every address. Adding a product to the cart was easy, since every request carried the parameter. Unfortunately, the carts had been numbered sequentially: person 1 had cart 1, person 2 had cart 2, and so on. Since anyone could look at anyone's cart just by changing the number in the address, the contents of the carts were sometimes very interesting.
 
 The statelessness of HTTP does not force applications to be stateless. There are many ways to keep track of users, and by far the most common is the *cookie*.
 
@@ -72,7 +72,9 @@ Instead of storing data in the cookie itself, most applications store only an id
 
 The session id must be impossible to guess. If ids were sequential, like the shopping carts in the story above, anyone could take over anyone else's session by changing one number. A good session id has at least 128 bits of randomness from a cryptographically secure source — exactly what Go's `crypto/rand.Text()` returns: 26 characters of base32 text, carrying 130 random bits.
 
-Java's servlet API has sessions built in, and Spring hands a controller the session of the request when the method asks for an `HttpSession` parameter. Go's standard library has no session support. There are good libraries for it — [`github.com/alexedwards/scs`](https://github.com/alexedwards/scs) is a popular one — but a basic session manager is short enough to write and read, and doing so shows that there is nothing magical about sessions. The exercises of this chapter come with one, in the file `sessions.go`. Here are its main parts.
+Go's standard library has no session support. There are good libraries for it — [`github.com/alexedwards/scs`](https://github.com/alexedwards/scs) is a popular one — but a basic session manager is short enough to write and read, and doing so shows that there is nothing magical about sessions. The exercises of this chapter come with one, in the file `sessions.go`. Here are its main parts.
+
+> **Coming from Spring?** Java's servlet API has sessions built in: a controller method that asks for an `HttpSession` parameter is handed the session of the request. The session manager below does the same job, with `Get` and `Put` in place of `getAttribute` and `setAttribute`.
 
 The session manager keeps the sessions in a map from session id to session, protected by a mutex, since many requests use it at once:
 
@@ -98,7 +100,7 @@ A session lives for 24 hours, and its cookie has a `Max-Age` of the same length,
 >
 > Session libraries are usually *lazy*: they store a session and send the cookie only when a handler first saves a value. We do not do that here, for the sake of a simple interface. `Put(r, key, value)` takes only the request, but a lazy `Put` would also have to set the cookie, so it would need the `http.ResponseWriter` — and it would fail silently if the handler had already started writing the response, because headers cannot be added after that. Keep the trade-off in mind: for the exercises it does not matter, but an application on the open internet should use a lazy session store, limit the number of requests per client, or both.
 
-The cookie is set with `HttpOnly` and `SameSite=Lax`. It does *not* get the `Secure` attribute by default, because a browser would then refuse to send it over the plain HTTP connection to `localhost` that we use during development. A session cookie that travels over unencrypted HTTP can be read by anyone on the way, so an application that is served over HTTPS — every real one — must switch the attribute on. In our manager that is the field `secure`: set `app.sessions.secure = true` when the configuration says the application runs in production.
+The cookie is set with `HttpOnly` and `SameSite=Lax`. It does *not* get the `Secure` attribute by default, because the exercises are run over plain HTTP: some browsers refuse to store or send a `Secure` cookie over an unencrypted connection even to `localhost`, and the cookie-keeping client of the tests would have to pretend to use HTTPS. A session cookie that travels over unencrypted HTTP can be read by anyone on the way, so an application that is served over HTTPS — every real one — must switch the attribute on. In our manager that is the field `secure`: set `app.sessions.secure = true` when the configuration says the application runs in production.
 
 A session holds its data in a `map[string]any`, so any kind of value can be stored in it. The interesting part is how a handler gets *its* session. The manager provides a *middleware* — a function that wraps a handler and runs code before it — that finds the session of every request, or starts a new one, and attaches it to the request:
 
@@ -115,7 +117,7 @@ func (m *sessionManager) Middleware(next http.Handler) http.Handler {
 }
 ```
 
-Every `*http.Request` carries a *context*, which can hold values for the duration of the request. `context.WithValue` makes a new context with the session in it, and `r.WithContext` a copy of the request with that context; the handler `next` receives the copy. The methods `Get` and `Put` then find the session in the request's context:
+Every `*http.Request` carries a *context*, which can hold values for the duration of the request. `context.WithValue` makes a new context with the session in it, and `r.WithContext` a copy of the request with that context; the handler `next` receives the copy. A context finds its values by key, and the key here is a value of the empty struct type `sessionContextKey`, which `sessions.go` declares for this purpose alone. A key of a type that no other package can name cannot collide with a key that some other middleware uses, which a plain string such as `"session"` could. The methods `Get` and `Put` then find the session in the request's context:
 
 ```go
 func (m *sessionManager) Get(r *http.Request, key string) any
@@ -153,7 +155,7 @@ When a user makes their first request, the application answers "Visits: 1" and s
 
 Write an application that answers "Hello there!" to a visitor who has not visited the application before, and "Hello again!" to a visitor who has. A request to any path counts as a visit.
 
-The template has the session manager in `sessions.go`, and `routes` already wraps the router with its middleware. Use `app.sessions.Get` and `app.sessions.Put` in the handler.
+The exercise folder has the session manager in `sessions.go`, and `routes` already wraps the router with its middleware. Use `app.sessions.Get` and `app.sessions.Put` in the handler.
 
 The tests use a small test client that remembers cookies between requests, like a browser does. Have a look at it in `routes_test.go`: every client is a separate "browser" with a session of its own.
 
@@ -183,11 +185,11 @@ A few facts about sessions:
 
 Sessions are convenient for data that may be lost: a shopping cart in progress, the choices made in a long form, who is logged in. If losing the data would be a problem, store it in the database.
 
-Our session manager keeps sessions in memory. That is fine for learning, but it has three weaknesses. The sessions are lost whenever the program restarts. Two copies of the application on two servers would not share them. And the manager starts a session for *every* request that arrives without a cookie — also for a search engine's crawler or a script that never sends the cookie back — so a flood of such requests fills the memory with empty sessions until they expire a day later; nothing limits their number. Session libraries avoid the last problem by storing a session only once something has been put in it. Real applications keep sessions in a database or a store such as Redis — `scs`, for example, supports many — or store the session data itself in the cookie, *signed* with a secret key so that the user cannot change it without the server noticing.
+Our session manager keeps sessions in memory. That is fine for learning, but it has three weaknesses. The sessions are lost whenever the program restarts. Two copies of the application on two servers would not share them. And, as the box "Eager and lazy sessions" above explained, nothing limits the number of empty sessions it holds. Real applications keep sessions in a database or a store such as Redis — `scs`, for example, supports many — or store the session data itself in the cookie, *signed* with a secret key so that the user cannot change it without the server noticing.
 
 ### Objects that belong to a session
 
-A Spring application can declare that a class gets a separate instance for every session, with `@Scope("session")`: the framework then gives each user their own object, for example their own shopping cart. In Go, the same thing is a value stored in the session. A handler looks for the user's cart in the session, and creates one if there is none:
+Some data belongs to one user's visit as a whole: a shopping cart is the classic example. Such an object is simply a value stored in the session. A handler looks for the user's cart in the session, and creates one if there is none:
 
 ```go
 func (app *application) cart(r *http.Request) *shoppingCart {
@@ -201,6 +203,8 @@ func (app *application) cart(r *http.Request) *shoppingCart {
 ```
 
 The session stores a *pointer* to the cart, so later changes to the cart are seen by every later request of the same user. And since the same user can have two requests in flight at once — two browser tabs, say — the cart protects its own data with a mutex.
+
+> **Coming from Spring?** Spring gives a class a separate instance for every session with `@Scope("session")`, and injects the right one into the controller. The helper `cart` above does by hand what that annotation does.
 
 ### Exercise 5.3: EuroShopper
 
@@ -216,7 +220,7 @@ In this exercise you add a shopping cart to a web shop.
 - `Total()` returns the total price of the cart.
 - `Clear()` empties the cart.
 
-Protect the cart's data with its mutex.
+Protect the cart's data with its mutex: lock it at the start of every method, as "Two requests at once" in Section 2.1 showed. One of the tests uses the cart from fifty goroutines at once. Run the tests with `go test -race` to let the race detector check your locking; without the flag, a missing lock can go unnoticed.
 
 **Part 2: a cart for every session.** Give every session a cart of its own, and register these handlers:
 
@@ -246,7 +250,9 @@ That is why so many sites show a cookie banner. A banner that only offers "Accep
 
 Logging in is built on sessions. When a user logs in successfully, the application stores the user's name in the session. On every later request, the application looks in the session to see whether — and as whom — the user is logged in. If someone tries to open a page that requires a login without being logged in, the application sends them to the login page.
 
-Almost every web framework has a login system. Spring's is a project called Spring Security: once it is added to an application, every request passes through it before reaching a controller, and it redirects requests to protected paths to a login page that it provides itself. Configuration says which paths are open to everyone and which require a login. In Go, we build the same thing from parts we already know: a form, a session, and middleware.
+Almost every web framework has a login system. In Go, we build one from parts we already know: a form, a session, and middleware.
+
+> **Coming from Spring?** Spring's login system is the project Spring Security. Once it is added to an application, every request passes through it before reaching a controller, and it redirects requests to protected paths to a login page that it provides itself; configuration says which paths are open and which require a login. This chapter builds the same pieces by hand, and its later "Coming from Spring?" boxes name the Spring Security feature each piece corresponds to. You can skip them all.
 
 ### Logging in
 
@@ -261,9 +267,20 @@ The login page is an ordinary form that sends the username and the password with
 </form>
 ```
 
-The input type `password` hides what the user types. The `autocomplete` attributes help password managers fill in the form. The hidden field `next` remembers which page the user was trying to open, so the application can send them there after they have logged in.
+The input type `password` hides what the user types. The `autocomplete` attributes help password managers fill in the form. The hidden field `next` remembers which page the user was trying to open, so the application can send them there after they have logged in. The address arrives at the login page as a query parameter, `/login?next=/messages`, and the handler that shows the page copies it into the form:
 
-The handler that receives the form checks the username and the password, and if they are correct, stores the username in the session:
+```go
+type loginPage struct {
+	Error string // an error message to show, if any
+	Next  string // the address to return to after logging in
+}
+
+func (app *application) loginForm(w http.ResponseWriter, r *http.Request) {
+	render(w, "login.html", loginPage{Next: r.URL.Query().Get("next")})
+}
+```
+
+The handler that receives the form checks the username and the password, and if they are correct, stores the username in the session. Here `app.users` is whatever knows the users of the application — from Exercise 5.5 on, a repository with a method `Authenticate` that returns the error `errInvalidCredentials` for a wrong username or password — and `renderStatus` is a variant of `render` that takes the status code as a parameter; it is in `templates.go` of this chapter's exercises.
 
 ```go
 const sessionUserKey = "username"
@@ -290,7 +307,7 @@ func (app *application) login(w http.ResponseWriter, r *http.Request) {
 
 Three details in this handler matter for security.
 
-**The same message for every failure.** Whether the username does not exist or the password is wrong, the user gets the same "Wrong username or password", with the status `401 Unauthorized`. Different messages would tell an attacker which usernames exist. (The message is not the only thing that can give this away: so can the *time* the answer takes, as we will see when we store passwords, and so, of course, can a page that lists the users.)
+**The same message for every failure.** Whether the username does not exist or the password is wrong, the user gets the same "Wrong username or password", with the status `401 Unauthorized`. Different messages would tell an attacker which usernames exist. (The message is not the only thing that can give this away: so can the *time* the answer takes, as we will see in "Users in the database" below, and so, of course, can a page that lists the users.)
 
 **A new session id after login.** `Renew` gives the session a new id. Without it, an attacker who managed to plant a session id in the victim's browser *before* the login — through a shared computer, for example — could use the same id afterwards, now logged in as the victim. This attack is called *session fixation*, and renewing the id on every change of privilege defeats it.
 
@@ -325,6 +342,10 @@ func (app *application) logout(w http.ResponseWriter, r *http.Request) {
 ```
 
 Logging out changes the state of the server, so it is done with a POST request — a button in a form — not with a link: browsers and other programs may fetch links on their own, to preview them, for example.
+
+A login form is also an invitation to guess. Nothing in the handler above stops a program from trying a thousand passwords a second for one username, so a real application *throttles* logins: after a few failures it makes the same username, or the same address, wait before the next attempt. The package [`golang.org/x/time/rate`](https://pkg.go.dev/golang.org/x/time/rate) has a rate limiter that suits the job — one limiter per username, kept in a map behind a mutex. The exercises leave throttling out.
+
+> **Forms and other sites.** A session cookie is sent with every request to your site — which raises a question: what if a page on *another* site contains a form that posts to your application? The browser would send the user's session cookie along, and your application would think the user had submitted the form. This attack is called *cross-site request forgery* (CSRF). Our session cookie has `SameSite=Lax`, which stops browsers from sending it with cross-site POST requests, and that already blocks most such attacks. Since Go 1.25, `net/http` also offers [`http.CrossOriginProtection`](https://pkg.go.dev/net/http#CrossOriginProtection), middleware that rejects cross-origin state-changing requests using headers that modern browsers send. We return to CSRF and other attacks in Section 7.2.
 
 ### Middleware
 
@@ -374,9 +395,21 @@ mux.Handle("POST /messages", app.requireLogin(http.HandlerFunc(app.addMessage)))
 
 `mux.Handle` takes an `http.Handler` instead of a function; `http.HandlerFunc(app.listMessages)` turns the method into one. The login page is, of course, left open to everyone.
 
-Middleware is the Go answer to many things that frameworks configure with annotations: logging every request, measuring how long requests take, recovering from panics, adding security headers. They all have the same shape.
+Many other things that should happen for every request are middleware too: logging the request, measuring how long it takes, recovering from panics, adding security headers. They all have the same shape. Here is one that writes a log line for every request, with the standard library's structured logger `log/slog`:
 
-> **Allow-listing or deny-listing?** Spring Security's default is to protect *every* path, and the developer opens up the ones that should be public. That is safer than protecting paths one by one, where a forgotten path is open to everyone. In Go, you can get the same safety by wrapping the whole router in middleware that requires a login, except for a short list of public paths. For small applications like ours, protecting each route explicitly is clear enough — but check your list of routes when you add one.
+```go
+func logRequests(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		start := time.Now()
+		next.ServeHTTP(w, r) // the wrapped handler does its work
+		slog.Info("request", "method", r.Method, "path", r.URL.Path, "duration", time.Since(start))
+	})
+}
+```
+
+This one does its own work *after* calling `next`, when it knows how long the request took. `slog.Info` takes a message and pairs of names and values, and prints them as one line — `level=INFO msg=request method=GET path=/messages duration=1.2ms` — that both people and log-collecting programs can read. Wrapped around the whole router, outside the session middleware, it sees every request: `return logRequests(app.sessions.Middleware(mux))`.
+
+> **Allow-listing or deny-listing?** Some login systems — Spring Security among them — protect *every* path by default, and the developer opens up the ones that should be public. That is safer than protecting paths one by one, where a forgotten path is open to everyone. In Go, you can get the same safety by wrapping the whole router in middleware that requires a login, except for a short list of public paths. For small applications like ours, protecting each route explicitly is clear enough — but check your list of routes when you add one.
 
 ### Storing passwords
 
@@ -391,7 +424,7 @@ Not just any hash function will do:
 
 People are also predictable in their choice of passwords, which is why guessing works so well. (The webcomic xkcd has a famous strip on this, number 936, "Password Strength".)
 
-**bcrypt** is a password hashing function with both properties, and the one Spring Security uses by default. Go has it in the package [`golang.org/x/crypto/bcrypt`](https://pkg.go.dev/golang.org/x/crypto/bcrypt) — part of Go's extended standard library, maintained by the Go team, which you add with `go get golang.org/x/crypto`:
+**bcrypt** is a password hashing function with both properties. Go has it in the package [`golang.org/x/crypto/bcrypt`](https://pkg.go.dev/golang.org/x/crypto/bcrypt) — part of Go's extended standard library, maintained by the Go team, which you add with `go get golang.org/x/crypto`:
 
 ```go
 hash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
@@ -401,7 +434,18 @@ err = bcrypt.CompareHashAndPassword(storedHash, []byte(attempt))
 // err == nil if the password is correct
 ```
 
-`GenerateFromPassword` creates a random salt, hashes the password with it, and returns a string such as `$2a$10$N9qo8uLOickgx2ZMRZoMye...`, which contains the algorithm version (`2a`), the cost (`10`), the salt and the hash. `CompareHashAndPassword` reads the salt and cost from the stored hash, hashes the attempt the same way and compares the results in constant time — so that the time taken does not reveal how much of the hash matched. With the default cost of 10, hashing takes tens of milliseconds: unnoticeable at login, but painfully slow for an attacker who has to do it billions of times. bcrypt only uses the first 72 bytes of a password, and Go's implementation returns an error for longer ones rather than silently ignoring the rest. An application must therefore check the length when a password is chosen, and answer a password that is too long with an error message for the user — not let the error from bcrypt turn into a `500`. A *minimum* length is a good idea too: current recommendations are at least eight characters, and more is better, while rules about mixing letters, digits and punctuation have fallen out of favour.
+`GenerateFromPassword` creates a random salt, hashes the password with it, and returns a string such as `$2a$10$N9qo8uLOickgx2ZMRZoMye...`, which contains the algorithm version (`2a`), the cost (`10`), the salt and the hash. `CompareHashAndPassword` reads the salt and cost from the stored hash, hashes the attempt the same way and compares the results in constant time — so that the time taken does not reveal how much of the hash matched. With the default cost of 10, hashing takes tens of milliseconds: unnoticeable at login, but painfully slow for an attacker who has to do it billions of times.
+
+**Password length.** bcrypt only uses the first 72 bytes of a password, and Go's implementation returns an error for longer ones rather than silently ignoring the rest. The handler that lets a user choose a password must therefore check the length itself, and answer with a message for the user instead of letting the error from bcrypt turn into a `500`:
+
+```go
+if len(password) > 72 { // len counts bytes, which is what bcrypt limits
+	http.Error(w, "The password may be at most 72 bytes long.", http.StatusBadRequest)
+	return
+}
+```
+
+A *minimum* length belongs in the same place. Current guidelines, such as the [NIST digital identity guidelines](https://pages.nist.gov/800-63-4/sp800-63b.html), put the weight on length — a long phrase is better than a short puzzle — and on refusing passwords known from leaks, while rules about mixing letters, digits and punctuation have fallen out of favour. Look up the minimum they currently ask for when you build a real login.
 
 For new systems, **Argon2id** is the current first recommendation of security organisations such as OWASP; it is also in `golang.org/x/crypto`. bcrypt remains a sound and widely used choice.
 
@@ -409,13 +453,27 @@ For new systems, **Argon2id** is the current first recommendation of security or
 
 *Template: `exercises/part05/05_04_HelloAuthentication`*
 
-The template contains an application for showing messages. Your task is to protect it: no one but the user `maxwell_smart` may see or add messages. Maxwell's password is `kenkapuhelin`.
+The exercise folder contains an application for showing messages. Your task is to protect it: no one but the user `maxwell_smart` may see or add messages. Maxwell's password is `kenkapuhelin` (Finnish for "shoe phone", the gadget of the television agent the user is named after).
 
-1. In `auth.go`, write the login handlers (`GET /login` shows the page `login.html`, `POST /login` checks the username and the password), a logout handler (`POST /logout`), and middleware that lets only logged-in users through. Follow the examples above.
-2. Store Maxwell's password as a bcrypt hash, not in plain text. (For this exercise, it is fine to compute the hash when the application starts. In a real application, users and their hashes live in a database, as in the next exercise.)
-3. Register the handlers, and protect both `GET /messages` and `POST /messages`.
+This is the first exercise in which you write a whole login, so it is longer than the previous ones. These parts are ready:
 
-The tests check that anonymous visitors are redirected to the login page, that a wrong username or password is answered with `401 Unauthorized`, that the right ones log Maxwell in and change his session id, and that logging out works.
+- `templates/login.html`, the login form shown above, and the type `loginPage` in `auth.go`;
+- `safeNext` and the constant `sessionUserKey` in `auth.go`, and the constant `maxwell` in `routes.go`;
+- `render` and `renderStatus` in `templates.go`;
+- the session manager, with `Get`, `Put`, `Renew` and `Destroy`;
+- the field `passwordHash` of `application` in `routes.go`, still empty.
+
+You write the rest, following the listings of this section:
+
+1. **The password.** In `newApplication`, compute the bcrypt hash of Maxwell's password with `bcrypt.GenerateFromPassword` and store it in the field `passwordHash`. The password itself appears nowhere else in the program. (Computing the hash when the application starts is fine for this exercise. In a real application, users and their hashes live in a database, as in the next exercise.)
+2. **The handlers**, in `auth.go`:
+    - `loginForm` for `GET /login` shows `login.html` and passes the query parameter `next` on to the page.
+    - `login` for `POST /login` checks the form fields `username` and `password`. There is no `app.users` in this exercise: compare the username with the constant `maxwell` (it is `maxwell_smart`) and the password with the stored hash, using `bcrypt.CompareHashAndPassword`. A wrong username or password shows the login page again with an error message and the status `401 Unauthorized`. The right ones renew the session, store the username in it, and redirect the browser to `safeNext(next)` — so to `/messages` when the form field `next` is `/messages`, and to `/` when it is empty or points to another site.
+    - `logout` for `POST /logout` destroys the session and redirects to `/login`.
+3. **The middleware.** Write `currentUser` and `requireLogin`, which redirects an anonymous visitor to `/login?next=` followed by the address they asked for.
+4. **The routes.** Register the three handlers, and protect both `GET /messages` and `POST /messages` with `requireLogin`.
+
+The tests check all of this: that anonymous visitors are redirected to the login page and the login form remembers where they were going, that a wrong username or password is answered with `401 Unauthorized`, that the right ones log Maxwell in and change his session id, that the password is checked against the hash in `passwordHash`, that a login cannot redirect to another site, and that logging out works.
 
 ### Users in the database
 
@@ -462,7 +520,7 @@ func (repo *accountRepository) Authenticate(username, password string) error {
 }
 ```
 
-Why compare the password with a `dummyHash` when there is no such user? Because bcrypt is slow on purpose. If `Authenticate` returned at once for an unknown username, a failed login would take a fraction of a millisecond for a name that does not exist and tens of milliseconds for one that does — and an attacker could find out which usernames exist with a stopwatch, however carefully the error messages were worded. Doing the same amount of work in both cases closes that *timing* leak. The handler that creates accounts calls `Create` only after checking that the password is not longer than 72 bytes.
+Why compare the password with a `dummyHash` when there is no such user? Because bcrypt is slow on purpose. If `Authenticate` returned at once for an unknown username, a failed login would take a fraction of a millisecond for a name that does not exist and tens of milliseconds for one that does — and an attacker could find out which usernames exist with a stopwatch, however carefully the error messages were worded. Doing the same amount of work in both cases closes that *timing* leak.
 
 With the logged-in user's name in the session, a handler knows who made a request. A message, for example, can be stored with its author:
 
@@ -470,17 +528,15 @@ With the logged-in user's name in the session, a handler knows who made a reques
 _, err := app.db.Exec("INSERT INTO message (author, content) VALUES (?, ?)", app.currentUser(r), content)
 ```
 
-This is the Go counterpart of fetching the name from Spring's security context with `SecurityContextHolder.getContext().getAuthentication().getName()`.
-
 ### Exercise 5.5: Hello DB Authentication
 
 *Template: `exercises/part05/05_05_HelloDbAuthentication`*
 
-The template is a complete application with accounts, logging in and messages. Accounts are created through the page `/accounts`. The login machinery of Exercise 5.4 is ready-made in `auth.go`, and you will find it in the following exercises too.
+The exercise folder holds a complete application with accounts, logging in and messages. Accounts are created through the page `/accounts`. The login machinery of Exercise 5.4 is ready-made in `auth.go`, and you will find it in the following exercises too.
 
 There is one serious problem: `accountRepository` in `accounts.go` stores the passwords in plain text, and compares them in plain text when users log in.
 
-1. Start the application, create two accounts with the *same* password, and look at the database: `sqlite3 database.db "SELECT * FROM account"`.
+1. Start the application, create two accounts with the *same* password, and look at the table `account` in the database. The box "Looking inside the database" in Section 2.3 showed two ways to do that: the command-line tool, `sqlite3 database.db "SELECT * FROM account"`, or a database browser with a graphical interface.
 2. Fix `Create` so that it stores a bcrypt hash, and `Authenticate` so that it compares with `bcrypt.CompareHashAndPassword`.
 3. Delete `database.db`, start the application again, create the two accounts again and look at the database. The hashes should now differ, even though the passwords are the same. Why?
 
@@ -511,9 +567,9 @@ Write a reservation repository in `reservations.go` and the handlers in `routes.
 
 ### Roles
 
-Users often have different rights. In a web shop, anyone can browse products and fill a cart, but only logged-in users can place orders, and only the shop's staff can change products. Rights like these are usually given through *roles* or *authorities*: names such as `USER` or `ADMIN`, attached to accounts.
+Users often have different rights. In a web shop, anyone can browse products and fill a cart, but only logged-in users can place orders, and only the shop's staff can change products. Rights like these are usually given through *roles*: names such as `USER` or `ADMIN`, attached to accounts. The code of this chapter calls a role an *authority* — the name the original course's framework uses — so `hasAuthority(r, "ADMIN")` asks whether the user has the role `ADMIN`.
 
-A user can have several authorities, so they are stored in a table of their own:
+A user can have several roles, so they are stored in a table of their own:
 
 ```sql
 CREATE TABLE IF NOT EXISTS account_authority (
@@ -523,15 +579,24 @@ CREATE TABLE IF NOT EXISTS account_authority (
 );
 ```
 
-In Spring Security, a configuration line such as `.requestMatchers("/clients").hasAuthority("ADMIN")` lets only users with a given authority reach a path. In Go, it is middleware again — this time a function that *creates* middleware, so that the allowed authorities can be given as parameters:
+Letting only some roles reach a path is middleware again. `requireLogin` had nothing to configure; this one must be told *which* roles to let through, so it is a function that *creates* middleware from the allowed roles:
 
 ```go
 func (app *application) requireAuthority(allowed ...string) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return app.requireLogin(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			// look up the authorities of app.currentUser(r) ...
-			// ... call next.ServeHTTP if one of them is allowed,
-			// ... otherwise answer 403 Forbidden
+			authorities, err := app.users.Authorities(app.currentUser(r))
+			if err != nil {
+				serverError(w, err)
+				return
+			}
+			for _, authority := range authorities {
+				if slices.Contains(allowed, authority) {
+					next.ServeHTTP(w, r) // the user has one of the allowed roles
+					return
+				}
+			}
+			http.Error(w, "Forbidden", http.StatusForbidden)
 		}))
 	}
 }
@@ -539,23 +604,37 @@ func (app *application) requireAuthority(allowed ...string) func(http.Handler) h
 mux.Handle("GET /clients", app.requireAuthority("ADMIN")(http.HandlerFunc(app.listClients)))
 ```
 
-`requireAuthority` builds on `requireLogin`: an anonymous visitor is first sent to log in. A user who is logged in but lacks the authority gets `403 Forbidden`. The difference between the two status codes is worth remembering: `401 Unauthorized` means "we do not know who you are" (despite its name, it is about authentication), while `403 Forbidden` means "we know who you are, and you may not do this".
+There are three functions here, one inside the other, and each runs at a different time:
+
+1. `requireAuthority("ADMIN")` runs once, when the routes are registered. It returns the middleware — the function on the second line — which remembers the list `allowed`.
+2. The middleware is called at once with the handler to protect, `app.listClients`. It returns the handler on the third line, which remembers both `allowed` and `next`. A function that keeps using the variables of the function it was created in, as these two do, is called a *closure*.
+3. That innermost handler runs for every request. It looks up the roles of the logged-in user with `app.users.Authorities`, a repository method that returns them as a slice, and calls `next.ServeHTTP` only if one of them is in `allowed`.
+
+`requireAuthority` builds on `requireLogin`: the innermost handler is wrapped in it, so an anonymous visitor is first sent to log in. A user who is logged in but lacks the authority gets `403 Forbidden`. The difference between the two status codes is worth remembering: `401 Unauthorized` means "we do not know who you are" (despite its name, it is about authentication), while `403 Forbidden` means "we know who you are, and you may not do this".
+
+> **Coming from Spring?** In Spring Security, this is one configuration line: `.requestMatchers("/clients").hasAuthority("ADMIN")`.
 
 ### Exercise 5.7: Only for the Selected
 
 *Template: `exercises/part05/05_07_OnlyForTheSelected`*
 
-The application has accounts with authorities: `larry` is a `USER`, `moe` is both `USER` and `ADMIN`, and `curly` is an `ADMIN`. Each password is the same as the name. The repository already has a method that returns the authorities of a user, but nothing uses it, and all paths are open to everyone.
+The application has accounts with authorities: `larry` is a `USER`, `moe` is both `USER` and `ADMIN`, `curly` is an `ADMIN`, and `shemp` is only a `GUEST`. Each password is the same as the name. The repository already has the method `app.users.Authorities(username)`, which returns the authorities of a user and an error, but nothing uses it, and all paths are open to everyone.
 
-Write middleware that checks the user's authorities, and protect the paths:
+Write the middleware `requireAuthority` that checks the user's authorities — if `Authorities` returns an error, answer with `serverError` — and protect the paths:
 
 - Anyone may see `/happypath`.
 - Only users with the authority `USER` or `ADMIN` may see `/secretpath`.
 - Only users with the authority `ADMIN` may see `/adminpath`.
 
-Anonymous visitors to the protected paths are redirected to the login page; logged-in users without the right authority are answered with `403 Forbidden`.
+Anonymous visitors to the protected paths are redirected to the login page; logged-in users without the right authority — `shemp` on both protected paths, `larry` on `/adminpath` — are answered with `403 Forbidden`.
 
-> **Different settings in different environments.** Spring applications often have one security configuration for production and another for development, chosen with the `@Profile` annotation — for example, a development configuration with a fixed test user. In Go, the configuration of Chapter 4 can make the same choice: `main` can, say, create a test account only when `APP_ENV` is `development`. Make sure such shortcuts cannot switch on by accident in production.
+### Registration and logging in with other services
+
+Verifying a user's identity requires a list of users, which usually means asking users to register. Requiring registration the moment someone arrives can drive many of them away, so it is a good idea to ask only when it is actually needed — when the user wants to save something, for example.
+
+Registration brings two more features with it, which the exercises leave out. A user who has forgotten their password must be able to *reset* it, and since the application cannot tell them the old one — it only has the hash — it e-mails a link with a long random token, made like a session id, that is valid for a short time and for one use, and that lets its holder choose a new password. The same kind of link *verifies an e-mail address* when an account is created. Both make the user's mailbox a way into the account, which is one more reason to answer "if the address has an account, we have sent a message to it" whether or not the address is known.
+
+A separate registration and yet another password are not always necessary, either. Many applications let users log in with an account they already have elsewhere — Google, Microsoft, GitHub, Apple — using the standards [OAuth 2.0](https://oauth.net/2/) and [OpenID Connect](https://openid.net/developers/how-connect-works/). The application then never sees the user's password at all; it receives proof of the user's identity from the other service. In Go, the package [`golang.org/x/oauth2`](https://pkg.go.dev/golang.org/x/oauth2) implements the OAuth 2.0 flow. *Passkeys*, based on the WebAuthn standard, are another modern alternative: the user logs in with a key stored on their phone or computer, unlocked with a fingerprint or a PIN, and there is no password to steal.
 
 ## 5.3 Authorization in Views and on the Server
 
@@ -568,7 +647,7 @@ Protecting paths is not always enough. A page is often shared by many kinds of u
 
 ### Authorization in views
 
-Spring applications use an extension of Thymeleaf for this: an element with `sec:authorize="hasAuthority('ADMIN')"` is shown only to users with the authority `ADMIN`. With `html/template`, the handler works out what the user may do and passes it to the template, which uses `if`:
+With `html/template`, the handler works out what the user may do and passes it to the template, which uses `if`:
 
 ```go
 type messagesPage struct {
@@ -593,7 +672,19 @@ page := messagesPage{
 {{end}}
 ```
 
+The helper `hasAuthority` answers whether the logged-in user has a given role. When the users are kept in memory, as in the next exercise, where `Authorities` returns only a slice, it is one line:
+
+```go
+func (app *application) hasAuthority(r *http.Request, authority string) bool {
+	return slices.Contains(app.users.Authorities(app.currentUser(r)), authority)
+}
+```
+
+For an anonymous visitor `currentUser` returns `""`, which has no roles, so the answer is `false`.
+
 Keeping the decision in Go code, rather than in the template, keeps the templates simple and the rules in one place, where they can be tested.
+
+> **Coming from Spring?** Spring applications decide this in the template itself, with an extension of Thymeleaf: an element with `sec:authorize="hasAuthority('ADMIN')"` is shown only to users with that authority.
 
 > **Hiding is about usability, not security.** Hiding a form only makes the page clearer for users who cannot use it. Anyone can still send the request the form would have sent: by editing the page in the developer tools, with `curl`, or with a tool such as Postman. The same goes for everything in the browser, including JavaScript checks: they make an application pleasant to use, but they do not make it secure. Security is enforced on the server.
 
@@ -611,7 +702,9 @@ func (app *application) addMessage(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-Spring calls this *method-level* authorization, and declares it with annotations such as `@Secured("ADMIN")` on controller or service methods, which the framework checks before the method runs. The Go version is an `if` at the start of the method, or the `requireAuthority` middleware on the route. Checks that depend on the data itself — "only the author may edit this post" — cannot be expressed at the route level at all, and belong in the handler or the service, after the post has been loaded.
+The check is an `if` at the start of the handler, as here, or the `requireAuthority` middleware on the route. Checks that depend on the data itself — "only the author may edit this post" — cannot be expressed at the route level at all, and belong in the handler or the service, after the post has been loaded.
+
+> **Coming from Spring?** Spring calls a check inside the application *method-level* authorization, and declares it with annotations such as `@Secured("ADMIN")` on controller or service methods, which the framework checks before the method runs.
 
 The most dangerous authorization bugs are the ones where an application checks *that* a user is logged in, but not *which* user. If the address `/messages/42/delete` deletes message 42 for any logged-in user, everyone can delete everyone's messages by changing the number — the shopping-cart story from the beginning of this chapter, in a new form. Security organisations rank broken access control as the most common serious weakness of web applications. Every request that reads or changes data must check that this particular user is allowed to read or change this particular data.
 
@@ -619,20 +712,12 @@ The most dangerous authorization bugs are the ones where an application checks *
 
 *Template: `exercises/part05/05_08_HiddenFields`*
 
-The template contains a sketch of an application for showing messages. The login machinery is ready in `auth.go`, but the application has no users yet.
+The exercise folder contains a sketch of an application for showing messages. The login machinery is ready in `auth.go`, but the application has no users yet.
 
-1. In `users.go`, implement `memoryUsers`, which keeps the users in memory, not in the database. Create two users, with bcrypt hashes of their passwords: `user` with the password `password` and the authority `USER`, and `postman` with the password `pat` and the authority `POSTER`.
-2. Change the handler `listMessages` and the template `messages.html` so that only users with the authority `POSTER` see the form for sending messages.
+1. In `users.go`, implement `memoryUsers`, which keeps the users in memory, not in the database, in two maps: `hashes`, from username to the bcrypt hash of the password, and `authorities`, from username to the user's authorities. Create two users in `newMemoryUsers`: `user` with the password `password` and the authority `USER`, and `postman` with the password `pat` and the authority `POSTER`. Then implement `Authenticate`, which compares with `bcrypt.CompareHashAndPassword`, and `Authorities`.
+2. Write the helper `hasAuthority` shown above, and change the handler `listMessages` and the page `messages.html` so that only users with the authority `POSTER` see the form for sending messages.
 3. Register `POST /logout`, so that the logout button works.
 4. Finally — and most importantly — make the handler `addMessage` refuse messages from users without the authority `POSTER`, with `403 Forbidden`. Hiding the form is not enough: one of the tests sends the request without the form.
-
-### Registration and logging in with other services
-
-Verifying a user's identity requires a list of users, which usually means asking users to register. Requiring registration the moment someone arrives can drive many of them away, so it is a good idea to ask only when it is actually needed — when the user wants to save something, for example.
-
-A separate registration and yet another password are not always necessary, either. Many applications let users log in with an account they already have elsewhere — Google, Microsoft, GitHub, Apple — using the standards [OAuth 2.0](https://oauth.net/2/) and [OpenID Connect](https://openid.net/developers/how-connect-works/). The application then never sees the user's password at all; it receives proof of the user's identity from the other service. In Go, the package [`golang.org/x/oauth2`](https://pkg.go.dev/golang.org/x/oauth2) implements the OAuth 2.0 flow. *Passkeys*, based on the WebAuthn standard, are another modern alternative: the user logs in with a key stored on their phone or computer, unlocked with a fingerprint or a PIN, and there is no password to steal.
-
-> **Forms and other sites.** A session cookie is sent with every request to your site — which raises a question: what if a page on *another* site contains a form that posts to your application? The browser would send the user's session cookie along, and your application would think the user had submitted the form. This attack is called *cross-site request forgery* (CSRF). Our session cookie has `SameSite=Lax`, which stops browsers from sending it with cross-site POST requests, and that already blocks most such attacks. Since Go 1.25, `net/http` also offers [`http.CrossOriginProtection`](https://pkg.go.dev/net/http#CrossOriginProtection), middleware that rejects cross-origin state-changing requests using headers that modern browsers send. We return to CSRF and other attacks in Chapter 7.
 
 ## 5.4 Summary
 
@@ -640,4 +725,4 @@ In this chapter we saw that HTTP is stateless, and how cookies let applications 
 
 In the next chapter we look at how to build shared page layouts and styles, how to validate user input, and how to offer REST APIs that return JSON.
 
-Before moving on, take a moment to reflect. Think of an application you use that lets you edit or delete things you own. What would happen if it checked only that you are logged in, and not that the thing is yours? Try writing a multiple-choice question about this chapter that tests whether a classmate understands why passwords are hashed with a salt and a slow function.
+Before moving on, take a moment to reflect. Think of an application you use that lets you edit or delete things you own. What would happen if it checked only that you are logged in, and not that the thing is yours? Then write a multiple-choice question that would test whether another reader has understood why passwords are hashed with a salt and a slow function, and answer it yourself.

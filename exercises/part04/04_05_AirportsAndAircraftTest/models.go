@@ -69,6 +69,13 @@ func (repo *airportRepository) Save(identifier, name string) error {
 	return err
 }
 
+// ExistsByIdentifier tells whether there is an airport with the identifier.
+func (repo *airportRepository) ExistsByIdentifier(identifier string) (bool, error) {
+	var n int
+	err := repo.db.QueryRow("SELECT COUNT(*) FROM airport WHERE identifier = ?", identifier).Scan(&n)
+	return n > 0, err
+}
+
 type aircraftRepository struct {
 	db *sql.DB
 }
@@ -104,7 +111,20 @@ func (repo *aircraftRepository) Save(name string) error {
 	return err
 }
 
+// SetAirport makes the airport the home airport of the aircraft. It returns
+// errNoSuchAirport or errNoSuchAircraft if one of them does not exist.
 func (repo *aircraftRepository) SetAirport(aircraftID, airportID int64) error {
-	_, err := repo.db.Exec("UPDATE aircraft SET airport_id = ? WHERE id = ?", airportID, aircraftID)
-	return err
+	result, err := repo.db.Exec("UPDATE aircraft SET airport_id = ? WHERE id = ?", airportID, aircraftID)
+	if isForeignKeyViolation(err) {
+		return errNoSuchAirport
+	}
+	if err != nil {
+		return err
+	}
+	if n, err := result.RowsAffected(); err != nil {
+		return err
+	} else if n == 0 {
+		return errNoSuchAircraft
+	}
+	return nil
 }

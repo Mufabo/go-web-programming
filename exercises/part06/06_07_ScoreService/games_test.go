@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -26,7 +27,7 @@ func TestListGames(t *testing.T) {
 	var games []Game
 	response := a.call(http.MethodGet, "/games", "", &games)
 	a.expectStatus(response, http.StatusOK, "GET /games")
-	if response.Body.String() != "[]" {
+	if strings.TrimSpace(response.Body.String()) != "[]" {
 		t.Errorf("with no games, GET /games should return an empty JSON array [], returned %s", response.Body.String())
 	}
 	tetris, pong := a.createGame("tetris"), a.createGame("pong")
@@ -56,9 +57,12 @@ func TestInvalidGames(t *testing.T) {
 		body   string
 		status int
 	}{
+		// The name is taken.
 		{`{"name": "chess"}`, http.StatusConflict},
-		{`{"name": ""}`, http.StatusBadRequest},
-		{`{}`, http.StatusBadRequest},
+		// Well-formed JSON of the right shape that fails validation: 422.
+		{`{"name": ""}`, http.StatusUnprocessableEntity},
+		{`{}`, http.StatusUnprocessableEntity},
+		// A body that readJSON does not accept: 400.
 		{`{"name": "go", "colour": "black"}`, http.StatusBadRequest},
 		{`not json`, http.StatusBadRequest},
 	}

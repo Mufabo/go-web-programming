@@ -19,10 +19,11 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	defer sqlDB.Close()
 
 	db := &queryLogger{DB: sqlDB, logger: log.Default()}
 	app := newApplication(db)
 	log.Println("Listening on http://localhost:8080")
-	log.Fatal(http.ListenAndServe(":8080", app.routes()))
+	err = http.ListenAndServe(":8080", app.routes())
+	sqlDB.Close() // not deferred: log.Fatal exits at once and skips deferred calls
+	log.Fatal(err)
 }

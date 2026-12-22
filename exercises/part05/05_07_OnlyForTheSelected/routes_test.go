@@ -111,6 +111,19 @@ func TestSecretPathForUsersAndAdmins(t *testing.T) {
 	}
 }
 
+func TestGuestSeesOnlyHappyPath(t *testing.T) {
+	handler := testHandler(t)
+	shemp := loggedIn(t, handler, "shemp")
+	if code, body := shemp.get("/happypath"); code != http.StatusOK || body != "Happy!" {
+		t.Errorf("shemp should see /happypath, got %d %q", code, body)
+	}
+	for _, path := range []string{"/secretpath", "/adminpath"} {
+		if code, body := shemp.get(path); code != http.StatusForbidden || strings.Contains(body, "!") {
+			t.Errorf("shemp is logged in but is neither a USER nor an ADMIN: %s should be answered with 403 Forbidden, got %d %q", path, code, body)
+		}
+	}
+}
+
 func TestAdminPathOnlyForAdmins(t *testing.T) {
 	handler := testHandler(t)
 	if code, body := loggedIn(t, handler, "larry").get("/adminpath"); code != http.StatusForbidden || strings.Contains(body, "Admin!") {

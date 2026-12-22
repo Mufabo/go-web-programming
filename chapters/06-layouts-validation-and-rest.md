@@ -2,7 +2,7 @@
 
 After this chapter you can build pages from reusable parts, and give those parts parameters. You know what stylesheets are, and you can use the Bootstrap library to lay out pages and style tables, forms and buttons. You can bind the values of a submitted form into a struct, validate them, and show the user helpful error messages. You know what REST and JSON are, you can build an application that offers a JSON API over HTTP, and you can use other services' APIs from your own application.
 
-The chapter is designed as about one week of work.
+Plan about a week for this chapter.
 
 ## 6.1 Repeating Page Structures
 
@@ -95,7 +95,7 @@ When the page is executed with the values 1, 2 and 3, the browser receives the s
 
 This works because our `render` helper parses every file in the `templates` folder into *one set* of templates. Every template in the set can include every other, whichever file it was defined in. A file can define several templates, and a template can include others in turn. By convention, files that only define partial templates get names such as `layout.html` or `partials.html`, but the name does not matter to the template engine.
 
-Thymeleaf calls such reusable parts *fragments*, defines them with `th:fragment="links"` and includes them with `th:replace="fragments/layout :: links"`. The idea is the same.
+> **Coming from Spring?** Thymeleaf calls such reusable parts *fragments*, defines them with `th:fragment="links"` and includes them with `th:replace="fragments/layout :: links"`. The idea is the same. A fragment can declare several named parameters, as in `header(title, user)`; a Go template receives exactly one value, as we see below.
 
 ### Semantic elements
 
@@ -165,7 +165,7 @@ The value — any pipeline, such as a string, `.`, or `.Title` — becomes dot i
 {{template "messageList" .Messages}}
 ```
 
-A Thymeleaf fragment can declare several named parameters, as in `header(title, user)`. A Go template receives exactly one value. When a template needs several, pass a struct that contains them, or the whole data of the page. Another common solution is a small helper function, often called `dict`, that builds a map from its arguments. Functions are made available to templates with a `template.FuncMap` *before* the templates are parsed:
+A template receives exactly one value. When it needs several, pass a struct that contains them, or the whole data of the page. Another common solution is a small helper function, often called `dict`, that builds a map from its arguments. Functions are made available to templates with a `template.FuncMap` *before* the templates are parsed:
 
 ```go
 var templates = template.Must(template.New("").Funcs(template.FuncMap{
@@ -374,7 +374,9 @@ Then change `templates/form2.html` so that it contains the same form as `form1.h
 
 Validating data — checking that it is correct — is an essential part of most applications. We have already taken the first step: the data of our applications is described by types. A field of type `int` can only hold a number, and a handler that converts a form value with `strconv.Atoi` rejects anything that is not one.
 
-Types are not enough, though. Suppose a person has a social security number, a name and an e-mail address, all strings. We want the social security number to be exactly 11 characters, the name 5 to 30 characters, and the e-mail address to be a valid address. Spring declares such rules with annotations from the Bean Validation standard — `@NotEmpty`, `@Size(min = 5, max = 30)`, `@Email` — on the fields of a class, and validates objects marked with `@Valid` when they arrive in a controller. In Go, we write the rules as code.
+Types are not enough, though. Suppose a person has a social security number, a name and an e-mail address, all strings. We want the social security number to be exactly 11 characters, the name 5 to 30 characters, and the e-mail address to be a valid address. In Go, we write such rules as ordinary code.
+
+> **Coming from Spring?** Spring declares validation rules with annotations from the Bean Validation standard — `@NotEmpty`, `@Size(min = 5, max = 30)`, `@Email` — on the fields of a class, and fills an object from the form with `@ModelAttribute` before validating it with `@Valid`. This section builds both steps by hand: a small `bindForm` helper for the first, and a `Validate` method for the second.
 
 > **Validate on the server.** HTML has validation features of its own: `<input type="email" required minlength="5">` makes the browser check the field before sending the form. They give users quick feedback and are worth using. But like everything in the browser, they can be bypassed — with the developer tools, with `curl`, with a program — so they never replace validation on the server. (The forms in the exercises have the attribute `novalidate`, which turns the browser's checks off, so that you can see the server's validation at work.)
 
@@ -390,7 +392,7 @@ person := Person{
 }
 ```
 
-With many fields, this gets repetitive. Spring can fill an object from the request automatically: a controller parameter marked with `@ModelAttribute Person person` gets the values of the form fields whose names match the names of its fields. There is no such feature in Go's standard library, but there is nothing magical about it. Go's [`reflect`](https://pkg.go.dev/reflect) package lets a program examine the fields of a struct while it runs, and *struct tags* let us attach the name of the form field to each struct field:
+With many fields, this gets repetitive. It would be handier if a function filled the whole struct from the form fields whose names match. There is no such feature in Go's standard library, but there is nothing magical about it. Go's [`reflect`](https://pkg.go.dev/reflect) package lets a program examine the fields of a struct while it runs, and *struct tags* let us attach the name of the form field to each struct field:
 
 ```go
 type Person struct {
@@ -434,7 +436,9 @@ for i := range v.NumField() {
 }
 ```
 
-Struct tags are the same mechanism that `encoding/json` uses for JSON, as we will see in the next section. If you need more — nested structs, slices, dates — libraries such as [`github.com/go-playground/form`](https://github.com/go-playground/form) and [`github.com/gorilla/schema`](https://github.com/gorilla/schema) do this job thoroughly.
+The helper reads `r.PostForm` where our handlers have used `r.FormValue`. The two differ in where they look: `r.FormValue(name)` parses the request by itself and returns a value from the body *or* from the query parameters of the address, whereas `r.PostForm` holds only the fields of the body — which is what a form handler means — and is filled only once `r.ParseForm()` has been called. `bindForm` calls `r.ParseForm()` as its first step, before the loop shown here.
+
+Struct tags are the same mechanism that `encoding/json` uses for JSON, as we will see in Section 6.4. If you need more — nested structs, slices, dates — libraries such as [`github.com/go-playground/form`](https://github.com/go-playground/form) and [`github.com/gorilla/schema`](https://github.com/gorilla/schema) do this job thoroughly.
 
 Reflection is powerful but has a cost: mistakes that the compiler would normally catch, such as a misspelt field, only show up when the program runs. Our `bindForm` guards against the mistakes it can foresee — it returns an error, rather than panicking, for a destination that is not a pointer to a struct, for a tagged field that is not exported, and for a field type it does not know — but only tests can show that such a helper really works with your types. Use reflection in small, well-tested helpers, not throughout an application.
 
@@ -474,7 +478,7 @@ Two details deserve attention.
 
 Validating in a separate method keeps the rules in one place, makes them easy to unit test, and lets the same rules be used wherever a `Person` is created — a form, a JSON API, an import script.
 
-> **Validation libraries.** The library [`github.com/go-playground/validator`](https://github.com/go-playground/validator) brings declarative validation with struct tags to Go, much like Bean Validation: ``Name string `validate:"required,min=5,max=30"` ``. It is popular in larger applications. For a handful of rules, plain code is easier to read and to change.
+> **Validation libraries.** The library [`github.com/go-playground/validator`](https://github.com/go-playground/validator) brings declarative validation with struct tags to Go: ``Name string `validate:"required,min=5,max=30"` ``. It is popular in larger applications. For a handful of rules, plain code is easier to read and to change.
 
 ### Showing the errors
 
@@ -515,7 +519,7 @@ The template fills the fields with the earlier values and shows an error only wh
 
 The handler that shows the empty form passes an empty `formPage{}`, so the fields start empty and there are no errors.
 
-Notice that a failed validation does *not* follow the POST/Redirect/GET pattern. A redirect would make the browser send a new GET request, and the values and the errors of this request would be lost — Spring warns about the same thing. Only the successful POST redirects. (If an application needs a message to survive a redirect — "Your registration was saved", for example — it can store a one-time *flash message* in the session and show it on the next page.)
+Notice that a failed validation does *not* follow the POST/Redirect/GET pattern. A redirect would make the browser send a new GET request, and the values and the errors of this request would be lost. Only the successful POST redirects. (If an application needs a message to survive a redirect — "Your registration was saved", for example — it can store a one-time *flash message* in the session and show it on the next page.)
 
 > **The database as the last line of defence.** Validation in the application gives users good messages, but the database can enforce rules too: `NOT NULL`, `UNIQUE`, `CHECK (length(name) BETWEEN 5 AND 30)`, foreign keys. Rules in the database hold even when data arrives by some other route, and they protect against bugs in the application. Many applications use both.
 
@@ -529,14 +533,14 @@ The application is used to sign up for a party. At the moment, anyone can sign u
 - The address must be 4 to 50 characters long.
 - The e-mail address must be a valid address (without a display name).
 
-Write the rules in the method `Validate` in `registration.go`. Then use it in the handler `register`: if any rule fails, show the form again with the status `422 Unprocessable Entity`, the values the user entered and the error messages; nothing is saved. If everything is valid, save the registration and redirect to `/success`, as now. The template `form.html` is ready. No error messages may be shown for valid fields.
+Write the rules in the method `Validate` in `registration.go`. Then use it in the handler `register`: if any rule fails, show the form again with the status `422 Unprocessable Entity`, the values the user entered and the error messages; nothing is saved. If everything is valid, save the registration and redirect to `/success`, as now. The page `templates/form.html` is ready: it already shows the values and the errors it is given. No error messages may be shown for valid fields.
 
 ## 6.4 APIs and REST
 
 > **Learning objectives**
 >
-> - You know what an API means in the context of web applications.
-> - You know the concepts REST and JSON.
+> - You can explain what an API is in the context of web applications.
+> - You can explain what REST and JSON are.
 > - You can handle JSON data in Go.
 > - You can build an application that offers JSON data through a REST API.
 > - You can use a third-party service that offers JSON data from your own application.
@@ -573,7 +577,7 @@ An API for managing books might look like this:
 
 Addresses contain *nouns* — `/books/2`, not `/getBook?id=2` — and the HTTP method says what to do with the resource. The methods have well-defined properties. GET is *safe*: it never changes anything, so clients, caches and crawlers may repeat it freely. PUT and DELETE are *idempotent*: doing them twice has the same effect as doing them once — deleting a book that is already deleted leaves it deleted. POST is neither: posting twice creates two books.
 
-Status codes tell the client what happened: `200 OK`, `201 Created` for a new resource, `204 No Content` for success with nothing to return, `400 Bad Request` for a malformed request, `404 Not Found`, `409 Conflict` when the request conflicts with the current state (a name that is already taken, for example), and `422 Unprocessable Content` for well-formed data that fails validation.
+Status codes tell the client what happened: `200 OK`, `201 Created` for a new resource, `204 No Content` for success with nothing to return, `400 Bad Request` for a malformed request, `404 Not Found`, `409 Conflict` when the request conflicts with the current state (a name that is already taken, for example), and `422 Unprocessable Content` for well-formed data that fails validation. The last distinction is the same one we made for forms in Section 6.3: a body that cannot be read as the expected JSON at all is a `400`; a body that can be read, but whose values break a rule — an empty name, say — is a `422`.
 
 ### JSON
 
@@ -602,7 +606,13 @@ data, err := json.Marshal(Book{ID: 2, Name: "Harry Potter and the Chamber of Sec
 // data is []byte(`{"id":2,"name":"Harry Potter and the Chamber of Secrets"}`)
 ```
 
-Without the tags, the JSON names would be the Go names, `ID` and `Name`. Only exported fields are included. A few more tag options are useful: `json:"note,omitempty"` leaves a field out when it is *empty* — `false`, `0`, a nil pointer, or a string, slice or map of length zero — and `json:"at,omitzero"` (since Go 1.24) when it has its zero value, which is what you want for struct types such as `time.Time`, which `omitempty` never leaves out; `json:"-"` never includes it — useful for fields such as a password hash, which must never leave the server.
+Without the tags, the JSON names would be the Go names, `ID` and `Name`. Only exported fields are included. Three more tag options decide when a field is left out of the JSON:
+
+| Tag | Leaves the field out when | Typical use |
+|---|---|---|
+| `json:"note,omitempty"` | it is *empty*: `false`, `0`, a nil pointer, or a string, slice or map of length zero | optional strings and lists |
+| `json:"at,omitzero"` (since Go 1.24) | it has the zero value of its type | struct types such as `time.Time`, which `omitempty` never leaves out |
+| `json:"-"` | always | fields that must never leave the server, such as a password hash |
 
 One trap catches almost everyone once: a `nil` slice becomes `null` in JSON, not `[]`. A repository that finds no rows typically returns a `nil` slice, so an API that lists nothing would answer `null` — which many clients do not expect. Initialise an empty slice before encoding:
 
@@ -612,7 +622,7 @@ if books == nil {
 }
 ```
 
-Spring converts objects to and from JSON automatically: a parameter marked `@RequestBody` is filled from the JSON in the request, and the return value of a method in a `@RestController` is sent as JSON. In Go, three small helpers do the same job:
+A handler of a JSON API does two things again and again: it reads a JSON body into a struct, and it answers with a value encoded as JSON. Three small helpers do those jobs:
 
 ```go
 // writeJSON sends v as JSON with the given status code.
@@ -650,6 +660,10 @@ func readJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 
 `writeJSON` encodes the whole value before writing anything, so an encoding error can still become a clean 500. `readJSON` is careful about what it accepts: it limits the size of the body, rejects fields that the target struct does not have (so that a misspelt field name is an error rather than silently ignored), and rejects anything after the first object.
 
+The last check is the second `Decode` call. A decoder reads one JSON value at a time from the body, so after the first `Decode` has read the object, a second one tries to read whatever follows — into an empty struct, because we do not care what it is. If the body has ended, that second call returns `io.EOF`, which is the only acceptable outcome; any other result means that something came after the object, as in `{"name": "Dune"} {"name": "Emma"}`.
+
+> **Coming from Spring?** Spring does this conversion for you: a parameter marked `@RequestBody` is filled from the JSON in the request, and the return value of a method in a `@RestController` is sent as JSON. `readJSON` and `writeJSON` are the explicit form of the same two steps.
+
 With these, a book API takes a few short handlers:
 
 ```go
@@ -669,7 +683,7 @@ func (app *application) createBook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if input.Name == "" {
-		writeError(w, http.StatusBadRequest, "the name is required")
+		writeError(w, http.StatusUnprocessableEntity, "the name is required")
 		return
 	}
 
@@ -700,9 +714,20 @@ func (app *application) getBook(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
+`createBook` answers its two kinds of bad input differently, by the rule above: a body that `readJSON` cannot accept is a `400 Bad Request`, and a body that was read but has an empty name is a `422`. (The constant is still called `http.StatusUnprocessableEntity`, after the older name of the status.)
+
 The input of `createBook` is an anonymous struct with only the fields a client may send. Decoding straight into a `Book` would let a client set the `id` too — and in a type with more fields, perhaps something it should never control, such as a role or a price. A separate input type is a simple guard against this *mass assignment* problem.
 
 Go's method patterns in `ServeMux` make REST routes read almost like the table above. A request with a method that a path does not support gets `405 Method Not Allowed` with an `Allow` header automatically. Those automatic answers — like the `404` for a path that matches no pattern — have a plain-text body, not JSON. An API that promises JSON for every error has to wrap the router in middleware that writes them itself, or register a catch-all pattern `/` whose handler answers with a JSON `404`.
+
+### Who is calling? Authentication for APIs
+
+The book API above answers anyone. A real API usually needs to know who is calling, and there are two common ways to tell it.
+
+- **The session cookie.** When the only client is JavaScript on pages of the same site, nothing new is needed. The browser sends the session cookie of Chapter 5 with the requests that a script makes to its own site, so the session middleware and `requireLogin` protect API routes exactly as they protect pages. The one difference is the answer to a visitor who is not logged in: a redirect to a login page is of no use to a script, so an API answers `401 Unauthorized` with a JSON error instead.
+- **A token.** Other programs — a mobile app, a script, another company's server — have no browser and no login form. They are given a long random secret, an *API key* or *bearer token*, and send it with every request in a header: `Authorization: Bearer 3f9a...`. The server looks the token up, much as it looks up a session id, to find whose it is and what it may do. Like a password, a token is stored on the server only as a hash, is sent only over HTTPS, and can be revoked.
+
+Cookies suit browsers because the browser stores and sends them by itself; tokens suit programs because a header is easy to set and is never sent anywhere automatically. The exercises of this chapter leave their APIs open, so that you can concentrate on the requests and the answers.
 
 > **Trying an API.** An API without pages is tested with automated tests, and by hand with tools that send HTTP requests. `curl` does it from the command line:
 >
@@ -714,29 +739,37 @@ Go's method patterns in `ServeMux` make REST routes read almost like the table a
 >
 > `-i` shows the status line and the headers, `-X` sets the method, `-H` adds a header and `-d` sends a body. (In PowerShell, quote the JSON as `'{\"name\": \"Dune\"}'`, or use `Invoke-RestMethod`.) Graphical tools such as Postman, Insomnia and Bruno keep collections of requests, and editors such as VS Code and GoLand can send requests written in `.http` files.
 
+### Changing resources and long lists
+
+Two things that the book API leaves out come up in almost every real API.
+
+**Changing a resource.** The table at the beginning of this section has `PUT /books/{id}`, which *replaces* the book: the body contains the whole new representation, and a field that is missing from it is set to its empty value. A handler for it looks like `createBook` with two differences: the id comes from the path, and the answer is `200 OK` with the changed book — or `404` if there is no such book. When clients want to change only some fields, APIs offer `PATCH /books/{id}` as well, whose body contains just the fields to change. PATCH is harder to implement than it looks, because the handler must tell a field that was left out from a field that was sent as empty; pointer fields in the input struct (`Name *string`), which stay `nil` when the field is absent, are the usual tool.
+
+**Long lists.** `GET /books` returns every book, which stops being reasonable at a few thousand. APIs split long lists into pages with query parameters, just like the pages of Section 3.4: `GET /books?page=2&size=50`, with an upper limit on `size` that the server enforces. The answer then needs to tell the client whether there is more, for example by wrapping the list in an object such as `{"items": [...], "page": 2, "total": 1234}`.
+
 ### Exercise 6.7: Score Service
 
 *Template: `exercises/part06/06_07_ScoreService`*
 
-In this exercise you build a game score service with a REST API for games and their scores. **All input and output is JSON.** The template contains the types `Game` and `Score` with their JSON tags, repositories for both, and the helpers `writeJSON`, `writeError` and `readJSON` in `json.go`. Register the routes and write the handlers in `routes.go`.
+In this exercise you build a game score service with a REST API for games and their scores. **All input and output is JSON.** The starter code contains the types `Game` and `Score` with their JSON tags, repositories for both, and the helpers `writeJSON`, `writeError` and `readJSON` in `json.go`. Register the routes and write the handlers in `routes.go`.
 
 **Part 1: games.**
 
-- `POST /games` with a body such as `{"name": "Tetris"}` creates a game and answers `201 Created` with the game (including its id), and a `Location` header with the address of the new game, such as `/games/Tetris`. Use `url.PathEscape` for the name, since names can contain spaces. A missing or empty name, a field other than `name`, or a body that is not JSON is answered with `400 Bad Request`; a name that is already taken with `409 Conflict`.
+- `POST /games` with a body such as `{"name": "Tetris"}` creates a game and answers `201 Created` with the game (including its id), and a `Location` header with the address of the new game, such as `/games/Tetris`. Use `url.PathEscape` for the name, since names can contain spaces. A body that is not JSON, or that has a field other than `name`, is answered with `400 Bad Request` — `readJSON` returns an error for both. A missing or empty name is answered with `422 Unprocessable Content`. A name that is already taken is answered with `409 Conflict`: `gameRepository.Create` returns the error `errDuplicate` (in `games.go`) for it, which you can recognise with `errors.Is`.
 - `GET /games` returns all games as an array — an empty array `[]` when there are none.
-- `GET /games/{name}` returns one game, found by its name.
-- `DELETE /games/{name}` deletes the game (and with it, its scores) and returns the deleted game.
+- `GET /games/{name}` returns one game, found by its name, with `200 OK`.
+- `DELETE /games/{name}` deletes the game (and with it, its scores) and answers `200 OK` with the deleted game.
 
 **Part 2: scores.** Every score belongs to a game and has the points and the nickname of the player.
 
-- `POST /games/{name}/scores` with a body such as `{"nickname": "ada", "points": 9001}` creates a score for the game and answers `201 Created` with the score. An empty nickname, points that are not a number or an extra field are answered with `400`.
+- `POST /games/{name}/scores` with a body such as `{"nickname": "ada", "points": 9001}` creates a score for the game and answers `201 Created` with the score. Points that are not a number, or an extra field, are answered with `400` (again, `readJSON` reports both); a missing or empty nickname with `422`.
 - `GET /games/{name}/scores` lists the scores of the game — `[]` if it has none.
-- `GET /games/{name}/scores/{id}` returns one score of the game.
-- `DELETE /games/{name}/scores/{id}` deletes the score and returns it.
+- `GET /games/{name}/scores/{id}` returns one score of the game, with `200 OK`.
+- `DELETE /games/{name}/scores/{id}` deletes the score and answers `200 OK` with it.
 
-Requests about a game that does not exist, or a score that does not exist *in that game*, are answered with `404 Not Found`. Every error that your handlers report is answered with a JSON object such as `{"error": "no such game"}`. (The router's own answers for an unknown path or a wrong method stay as plain text; that is fine in this exercise.)
+Requests about a game that does not exist, or a score that does not exist *in that game*, are answered with `404 Not Found` — and so is a score `{id}` that is not a number, since it cannot name any score. Every error that your handlers report is answered with a JSON object such as `{"error": "no such game"}`. (The router's own answers for an unknown path or a wrong method stay as plain text; that is fine in this exercise.) The tests read the answers as JSON, so it does not matter whether you write them with `writeJSON` or with an encoder of your own.
 
-This exercise is worth two exercises.
+This is a longer exercise: plan about twice the time of the others.
 
 ### Using other services
 
@@ -792,9 +825,9 @@ Fowler sums up the levels like this: level 1 handles complexity by dividing a la
 
 That said, a level 3 API is not automatically better than a level 2 one. An API can be poor at any level — and sometimes an application does not need an API at all. What the users of the API need decides what is worth building.
 
-> **Generating APIs.** Spring has a project, Spring Data REST, that generates a REST API from repository interfaces automatically. Go has no direct counterpart, but the opposite approach is popular: describe the API in an [OpenAPI](https://www.openapis.org/) document, and generate Go code — types, routing and request parsing — from it with a tool such as [oapi-codegen](https://github.com/oapi-codegen/oapi-codegen). The same document produces documentation and client libraries in other languages.
+> **Generating APIs.** Writing every handler by hand is not the only way. A popular approach in Go is to describe the API in an [OpenAPI](https://www.openapis.org/) document, and generate Go code — types, routing and request parsing — from it with a tool such as [oapi-codegen](https://github.com/oapi-codegen/oapi-codegen). The same document produces documentation and client libraries in other languages.
 
-> **Open data.** The web is full of open APIs waiting to be used. Collections can be found at, for example, [data.europa.eu](https://data.europa.eu/) for European public sector data, national open data portals such as [avoindata.fi](https://www.avoindata.fi/) in Finland, and the community-maintained [public-apis](https://github.com/public-apis/public-apis) list on GitHub.
+> **Open data.** The web is full of open APIs waiting to be used. Collections can be found at, for example, [data.europa.eu](https://data.europa.eu/) for European public sector data, national open data portals such as [avoindata.fi](https://avoindata.suomi.fi/) in Finland, and the community-maintained [public-apis](https://github.com/public-apis/public-apis) list on GitHub.
 
 ## 6.5 Summary
 
@@ -802,4 +835,4 @@ In this chapter we built pages from reusable parts with `define` and `template`,
 
 In the last chapter we look at what happens in the browser: JavaScript and how it talks to our APIs, the security of web applications, how applications scale to many users, and how Go's concurrency helps.
 
-Before moving on, take a moment to reflect. Pick a service you use and think about what its API might look like: which resources, which addresses, which methods? Try writing a multiple-choice question about this chapter that tests whether a classmate understands why validation in the browser does not replace validation on the server.
+Before moving on, take a moment to reflect. Pick a service you use and think about what its API might look like: which resources, which addresses, which methods? Then write a question that would test whether another reader has understood why validation in the browser does not replace validation on the server, and answer it yourself.

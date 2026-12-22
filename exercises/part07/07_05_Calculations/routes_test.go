@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -74,6 +75,28 @@ func TestCalculationsRunAtTheSameTime(t *testing.T) {
 	for _, id := range []string{"1", "5"} {
 		if body := get(handler, "/calculations/"+id); !strings.Contains(body, `<span id="result">2</span>`) {
 			t.Errorf("calculation %s should be done with result 2", id)
+		}
+	}
+}
+
+// Part 2: the work is limited to maxRunning calculations at a time.
+func TestAtMostMaxRunningCalculationsWorkAtOnce(t *testing.T) {
+	app := newApplication(testDelay / 3)
+	handler := app.routes()
+	const count = 3 * maxRunning
+	for range count {
+		post(handler, "2 3")
+	}
+	app.waitForBackgroundWork()
+
+	if peak := app.peakRunning(); peak > maxRunning {
+		t.Errorf("%d calculations were doing their slow work at the same moment: at most maxRunning (%d) may", peak, maxRunning)
+	} else if peak < 2 {
+		t.Errorf("at most %d calculation was working at a time: up to maxRunning (%d) should run side by side", peak, maxRunning)
+	}
+	for _, id := range []string{"1", strconv.Itoa(count)} {
+		if body := get(handler, "/calculations/"+id); !strings.Contains(body, `<span id="result">5</span>`) {
+			t.Errorf("calculation %s should be done with result 5: the calculations that had to wait must still be processed", id)
 		}
 	}
 }

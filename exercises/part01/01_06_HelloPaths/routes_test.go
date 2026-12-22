@@ -42,7 +42,14 @@ func TestPaths(t *testing.T) {
 	expectBody(t, "/paths", "Paths")
 }
 
+func TestRoot(t *testing.T) {
+	expectBody(t, "/", "Root")
+}
+
+// Only the root path itself says Root: a pattern that ends in a slash would
+// also match every path below it.
 func TestOtherPathsAreNotFound(t *testing.T) {
-	expectNotFound(t, "/")
 	expectNotFound(t, "/"+rand.Text())
+	expectNotFound(t, "/hello/"+rand.Text())
+	expectNotFound(t, "/paths/more")
 }

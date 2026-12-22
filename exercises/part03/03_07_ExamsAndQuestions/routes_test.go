@@ -3,19 +3,26 @@ package main
 import (
 	"crypto/rand"
 	"database/sql"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // send makes a request to handler and returns the recorded response.
 // If form is not nil, it is sent as the body of the request, the way a
 // browser sends a submitted HTML form.
+//
+// The handler gets five seconds to answer. A handler that never answers is
+// almost always waiting for the one database connection; without the limit,
+// go test would sit silent for ten minutes before giving up.
 func send(handler http.Handler, method, target string, form url.Values) *httptest.ResponseRecorder {
 	var body io.Reader
 	if form != nil {
@@ -26,9 +33,29 @@ func send(handler http.Handler, method, target string, form url.Values) *httptes
 		request.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	}
 	recorder := httptest.NewRecorder()
-	handler.ServeHTTP(recorder, request)
-	return recorder
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		handler.ServeHTTP(recorder, request)
+	}()
+	select {
+	case <-done:
+		return recorder
+	case <-time.After(5 * time.Second):
+		fmt.Fprintf(os.Stderr, hungMessage, method, target)
+		os.Exit(1)
+		return nil
+	}
 }
+
+const hungMessage = `
+FAIL: %s %s did not answer within 5 seconds.
+The handler is probably waiting for the database connection, which something
+else is still holding. There is only one connection. The two usual causes:
+  - a query is run inside a "for rows.Next()" loop: read all the rows and
+    close them first, then run the next query;
+  - inside a transaction, a statement is run with repo.db instead of tx.
+`
 
 // page fetches target with GET, checks that the status is 200 and returns the body.
 func page(t *testing.T, handler http.Handler, target string) string {
@@ -193,6 +220,29 @@ func TestUnknownExamIsNotFound(t *testing.T) {
 	for _, target := range []string{"/exams/12345", "/exams/abc"} {
 		if code := send(handler, http.MethodGet, target, nil).Code; code != http.StatusNotFound {
 			t.Errorf("GET %s: status should be 404, was %d", target, code)
+		}
+	}
+}
+
+func TestAddingWhatDoesNotExistIsNotFound(t *testing.T) {
+	handler := newApplication(testDatabase(t)).routes()
+	addQuestion(t, handler)
+	addExam(t, handler, "History", "2027-04-04")
+	link := examLink(t, handler, "History")
+	questionID := regexp.MustCompile(link + `/questions/(\d+)"`).FindStringSubmatch(page(t, handler, link))
+	if questionID == nil {
+		t.Fatal("the exam page should have a form for adding the question")
+	}
+	submit(t, handler, link+"/questions/"+questionID[1], url.Values{}, link) // a valid pair works
+
+	// Both ids are part of the address, so an id that matches nothing is 404.
+	for _, target := range []string{
+		link + "/questions/12345",
+		"/exams/12345/questions/" + questionID[1],
+		link + "/questions/abc",
+	} {
+		if code := send(handler, http.MethodPost, target, url.Values{}).Code; code != http.StatusNotFound {
+			t.Errorf("POST %s: status should be 404, was %d", target, code)
 		}
 	}
 }

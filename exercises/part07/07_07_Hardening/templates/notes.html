@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <title>Notice board</title>
+    </head>
+    <body>
+        <h1>Notice board</h1>
+        <ul>
+            {{range .}}<li>{{.}}</li>{{end}}
+        </ul>
+
+        <h2>Add a note</h2>
+        <form action="/notes" method="post">
+            <p><label>Note: <input type="text" name="note" required></label></p>
+            <input type="submit" value="Add">
+        </form>
+    </body>
+</html>

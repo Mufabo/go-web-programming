@@ -55,9 +55,10 @@ func check(t *testing.T, script string, hints map[string]string) {
 func TestScriptListsTasks(t *testing.T) {
 	script := script()
 	check(t, script, map[string]string{
-		`fetch\(\s*` + q + `/tasks` + q:                    `fetch the list with fetch("/tasks")`,
-		`\.json\(\s*\)`:                                    `read the tasks from the response with response.json()`,
-		q + `#?tasks` + q:                                  `find the list, for example with document.getElementById("tasks")`,
+		`\bfetch\s*\(`:    `call fetch`,
+		q + `/tasks` + q:  `contain the address "/tasks", in the calls to fetch or in a variable that is passed to them`,
+		`\.json\(\s*\)`:   `read the tasks from the response with response.json()`,
+		q + `#?tasks` + q: `find the list, for example with document.getElementById("tasks")`,
 		`createElement\(\s*` + q + `li` + q + `\s*\)`:      `create a list item for each task with document.createElement("li")`,
 		`\.textContent\s*=[^=]`:                            `set the textContent of each list item`,
 		`\.(append|appendChild|prepend|insertBefore)\s*\(`: `add each list item to the list, for example with append`,

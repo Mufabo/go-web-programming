@@ -137,6 +137,12 @@ func TestViewingATaskIncreasesItsCounter(t *testing.T) {
 	}
 
 	var checked int
+	if err := db.QueryRow("SELECT checked FROM todo WHERE name = ?", names[0]).Scan(&checked); err != nil {
+		t.Fatal(err)
+	}
+	if checked != 3 {
+		t.Errorf("after three views, the column checked of the task should be 3 in the database, but it is %d: save the new value with an UPDATE", checked)
+	}
 	if err := db.QueryRow("SELECT checked FROM todo WHERE name = ?", names[1]).Scan(&checked); err != nil {
 		t.Fatal(err)
 	}

@@ -66,16 +66,19 @@ func matches(text, pattern string) bool {
 func TestScriptFetchesTheBook(t *testing.T) {
 	script := comments.ReplaceAllString(get(newApplication().routes(), "/static/books.js").Body.String(), "$1")
 	for pattern, hint := range map[string]string{
-		`fetch\(\s*` + q + `/books/random` + q:    `fetch the book with fetch("/books/random")`,
+		`\bfetch\s*\(`:                            `call fetch`,
+		q + `/books/random` + q:                   `contain the address "/books/random", in the call to fetch or in a variable that is passed to it`,
+		`\bawait\b|\.then\s*\(`:                   `wait for the answer of fetch with await (or then)`,
 		`\.json\(\s*\)`:                           `read the book from the response with response.json()`,
 		`addEventListener\(\s*` + q + `click` + q: `register a click handler with addEventListener("click", ...)`,
 		`\.textContent\s*=[^=]`:                   `show the values by assigning to textContent`,
+		`getElementById\(\s*` + q + `random` + q + `\s*\)|querySelector\(\s*` + q + `#random` + q + `\s*\)`: `find the button with document.getElementById("random")`,
 	} {
 		if !matches(script, pattern) {
 			t.Errorf("books.js should %s", hint)
 		}
 	}
-	for _, id := range []string{"random", "title", "author", "pages"} {
+	for _, id := range []string{"title", "author", "pages"} {
 		if !matches(script, q+`#?`+id+q) {
 			t.Errorf(`books.js should use the element with the id %q, for example document.getElementById("%s")`, id, id)
 		}

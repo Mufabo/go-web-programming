@@ -1,15 +1,15 @@
 # Views, Forms and Databases
 
-After this chapter you can build HTML views from templates and use Go's `html/template` package to create the pages your application sends to its users. You can send data to the server with HTML forms and write handlers that process the submitted data. You know the POST/Redirect/GET pattern and can answer a request with a redirect. You know how web applications use databases, what object-relational mapping means, and how to read and write an SQL database from Go with `database/sql`. You build web applications that use one database table. Finally, you know the concept *path variable* and use path variables in your applications.
+After this chapter you can build HTML views from templates and use Go's `html/template` package to create the pages your application sends to its users. You can send data to the server with HTML forms and write handlers that process the submitted data. You know the POST/Redirect/GET pattern and can answer a request with a redirect. You know how web applications use databases, what object-relational mapping means, and how to read and write an SQL database from Go with `database/sql`. You build web applications that use one database table. Finally, you can explain what a *path variable* is and use path variables in your applications.
 
-The chapter is designed as about one week of work.
+Plan about a week for this chapter.
 
 ## 2.1 Views and Data
 
 > **Learning objectives**
 >
-> - You practise HTML and know its basic elements.
-> - You know the concept *view template*.
+> - You know the basic HTML elements and have practised using them.
+> - You can explain what a *view template* is.
 > - You know the `html/template` package and can write HTML templates that use it.
 > - You can show data from the server on an HTML page: values, lists and structs.
 > - You know why `html/template` escapes data, and what would happen if it did not.
@@ -22,7 +22,7 @@ Go's standard library includes a template engine, the [`html/template`](https://
 
 ### Templates in a project
 
-In the exercise templates of this book, the HTML templates live in a folder called `templates` next to the Go files, and a ready-made file `templates.go` loads them:
+In the exercises of this book, the HTML templates live in a folder called `templates` next to the Go files, and a ready-made file `templates.go` loads them:
 
 ```go
 package main
@@ -87,7 +87,49 @@ Implement `routes` in `routes.go`:
 
 Requests to other paths are answered with 404.
 
-> **HTML.** If you want to brush up your HTML, now is a good moment. The [MDN Learn web development](https://developer.mozilla.org/en-US/docs/Learn_web_development) pages contain a thorough introduction, and the [MDN HTML element reference](https://developer.mozilla.org/en-US/docs/Web/HTML/Element) describes every element.
+### A short HTML primer
+
+Chapter 1 showed the skeleton of an HTML document: `html`, `head` with a `title`, and `body`. Everything the user sees goes inside `body`, and a handful of elements covers most pages. These are the ones this book uses:
+
+```html
+<h1>Hats</h1>                      <!-- the main heading of the page -->
+<h2>Pointy hats</h2>               <!-- a subheading; h3 to h6 go deeper -->
+
+<p>A paragraph of text with a <a href="/hats/wizard">link</a> in it.</p>
+
+<ul>                               <!-- an unordered (bulleted) list -->
+    <li>Wizard hat</li>            <!-- one list item -->
+    <li>Party hat</li>
+</ul>
+
+<ol>                               <!-- an ordered (numbered) list -->
+    <li>Put the hat on</li>
+    <li>Look pleased</li>
+</ol>
+
+<table>
+    <tr>                           <!-- a table row -->
+        <th>Hat</th>               <!-- a heading cell -->
+        <th>Type</th>
+    </tr>
+    <tr>
+        <td>Wizard hat</td>        <!-- a data cell -->
+        <td>pointy</td>
+    </tr>
+</table>
+
+<img src="/images/hat.png" alt="A wizard hat">
+```
+
+- **Headings and paragraphs.** `h1` is the heading of the whole page, and `h2` to `h6` are subheadings of decreasing rank. Running text goes into `p` elements.
+- **Links.** The `a` (*anchor*) element makes its content a link. The attribute `href` holds the address: an absolute path such as `/hats/wizard` on the same server, or a full address such as `https://go.dev/`. Following a link makes a GET request.
+- **Lists.** `ul` is a list whose order does not matter, `ol` one whose order does. Both contain `li` elements.
+- **Tables.** A `table` consists of rows (`tr`), and a row of cells: `th` for headings and `td` for data. Tables are for data that really has rows and columns, not for arranging a page.
+- **Images.** `img` shows the image at the address in `src`. It has no closing tag, and its `alt` attribute describes the image for those who cannot see it.
+
+The elements say what each part of the page *is* — a heading, a list, a table — not how it looks; the looks are the job of stylesheets, which Section 6.2 covers. Forms, the elements that send data to the server, are the topic of Section 2.2.
+
+If you want more, the [MDN Learn web development](https://developer.mozilla.org/en-US/docs/Learn_web_development) pages contain a thorough introduction, and the [MDN HTML element reference](https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements) describes every element.
 
 ### Exercise 2.2: HTML Practice
 
@@ -149,13 +191,13 @@ A map works too: with `map[string]any{"Text": "Hello"}` as the data, `{{.Text}}`
 
 ### Escaping: why html/template is safe
 
-What if a value contains HTML? Suppose a page greets its visitor using a request parameter, and somebody sends the following request:
+What if a value contains HTML? Suppose a page greets its visitor using a query parameter, and somebody sends the following request:
 
 ```
 /hello?name=<script>alert('Gotcha!')</script>
 ```
 
-If the server pasted the parameter into the page as it is, the browser would run the script. That is a security hole called *cross-site scripting* (XSS), and Chapter 7 returns to it in detail: an attacker who can make a page run their JavaScript can, for example, act in the name of anyone who opens the page.
+If the server pasted the parameter into the page as it is, the browser would run the script. That is a security hole called *cross-site scripting* (XSS), and Section 7.2 returns to it in detail: an attacker who can make a page run their JavaScript can, for example, act in the name of anyone who opens the page.
 
 `html/template` prevents this automatically. Every value it inserts is *escaped*: characters that have a special meaning in HTML are replaced with harmless *character references*. The `<` becomes `&lt;`, the `>` becomes `&gt;` and so on, and the browser shows the text instead of interpreting it:
 
@@ -173,7 +215,7 @@ There is a package called `text/template` with exactly the same syntax but no es
 
 The exercise's HTML template, `templates/index.html`, contains a story that needs a title and a main character. It refers to them as `{{.Title}}` and `{{.Person}}`.
 
-Implement `routes` in `routes.go` so that a GET request to the root path shows the story, completed with the values of the request parameters `title` and `person`. Define a struct type with the fields `Title` and `Person`, fill in the values from the request, and pass it to `render`.
+Implement `routes` in `routes.go` so that a GET request to the root path shows the story, completed with the values of the query parameters `title` and `person`. Define a struct type with the fields `Title` and `Person`, fill in the values from the request, and pass it to `render`.
 
 For example, a request to `/?title=Cabin%20Life&person=Leena` shows a story called "Cabin Life" about Leena.
 
@@ -220,7 +262,6 @@ The list in the example above was created anew in every request. Usually an appl
 
 ```go
 type application struct {
-	mu   sync.Mutex // guards list
 	list []string
 }
 
@@ -235,11 +276,7 @@ func (app *application) routes() http.Handler {
 }
 
 func (app *application) home(w http.ResponseWriter, r *http.Request) {
-	app.mu.Lock()
-	list := slices.Clone(app.list)
-	app.mu.Unlock()
-
-	render(w, "index.html", list)
+	render(w, "index.html", app.list)
 }
 ```
 
@@ -252,19 +289,54 @@ func main() {
 }
 ```
 
-This is the hand-written dependency injection from Chapter 1 at work: the application's state is created in one place and handed to the code that needs it, and the tests can create as many independent applications as they like with `newApplication()`.
+The application's state is created in one place and handed to the code that needs it. Nothing is global, so the tests can create as many independent applications as they like with `newApplication()`.
 
-What about the *mutex*, `mu`? Recall from Chapter 1 that Go's HTTP server handles every connection in its own goroutine. When two users load a page at the same moment, two handlers run *at the same time* and access the same `list`. If one of them is adding to the slice while the other is reading it, the result is a *data race*, and the program can behave unpredictably or crash. A [`sync.Mutex`](https://pkg.go.dev/sync#Mutex) prevents this: only one goroutine at a time can hold the lock, and the others wait at `Lock` until it is released with `Unlock`.
+### Two requests at once
 
-The handler above holds the lock only as long as it takes to copy the list with `slices.Clone`, and executes the template on the copy after releasing the lock. That keeps the time other requests have to wait as short as possible. You can ask Go to look for data races by running a program or its tests with the `-race` flag, for example `go test -race`.
+The application above is fine as long as the list never changes. As soon as some handler *adds* to the list, there is a problem, and it comes from a fact Chapter 1 mentioned in passing: Go's HTTP server handles every connection in its own *goroutine*. For now, think of a goroutine as a function call that runs at the same time as the rest of the program; Section 7.4 looks at them properly. When two users make requests at the same moment, two handlers run *at the same time* and use the same `list`. Their steps can then interleave, for example like this:
 
-> **Spring and concurrency.** Spring creates one controller object that serves all requests, exactly like our `application`, and the same rule applies there: shared mutable data needs protection. It is easy to forget in any language. In Go the concurrency is just as easy to overlook, because you never start the goroutines yourself: as Chapter 1 mentioned, the server in `net/http` starts one for every connection.
+1. Request A starts adding a note: it sees that the slice is full and begins to copy it into a larger one.
+2. Request B reads the slice to show the page — and sees it half copied.
+3. Request A finishes, and replaces the slice that B is still reading.
+
+This is a *data race*: two goroutines use the same data at the same time, and at least one of them changes it. The program can show wrong data, lose a note or crash — and it does so only now and then, which makes the fault hard to find.
+
+A [`sync.Mutex`](https://pkg.go.dev/sync#Mutex) (*mutual exclusion*) prevents it. Only one goroutine at a time can hold the lock; the others wait at `Lock` until it is released with `Unlock`. The rule is simple: every piece of code that reads or changes the shared data takes the lock first.
+
+```go
+type application struct {
+	mu   sync.Mutex // guards list
+	list []string
+}
+
+func (app *application) home(w http.ResponseWriter, r *http.Request) {
+	app.mu.Lock()
+	list := slices.Clone(app.list)
+	app.mu.Unlock()
+
+	render(w, "index.html", list)
+}
+
+func (app *application) add(w http.ResponseWriter, r *http.Request) {
+	app.mu.Lock()
+	app.list = append(app.list, r.FormValue("content"))
+	app.mu.Unlock()
+
+	// ... answer the request; Section 2.2 shows how
+}
+```
+
+`home` holds the lock only as long as it takes to copy the list with `slices.Clone`, and executes the template on the copy after releasing the lock. That keeps the time other requests have to wait as short as possible.
+
+Go can look for data races for you. Run a program or its tests with the `-race` flag — `go run -race .` or `go test -race` — and Go reports every unprotected access it sees while the program runs, with the lines of code involved. The tests of the exercises that share data include one test that makes many requests at once; it is most useful with `-race`.
+
+> **Coming from Spring?** Spring creates one controller object that serves all requests, exactly like our `application`, and the same rule applies there: shared mutable data needs protection. It is easy to forget in any language. In Go the concurrency is just as easy to overlook, because you never start the goroutines yourself: the server in `net/http` starts one for every connection.
 
 ### Exercise 2.4: Hello List
 
 *Template: `exercises/part02/02_04_HelloList`*
 
-The template contains the beginning of an application that keeps a list of values and can add values to it. The handler that adds values, and the form that sends them, are ready; we look at forms in the next section.
+The starter code contains the beginning of an application that keeps a list of values and can add values to it. The handler that adds values, and the form that sends them, are ready; we look at forms in the next section.
 
 1. Change the handler `home` in `routes.go` so that it gives the list to the template. Remember the mutex.
 2. Add a `range` to `templates/index.html` that shows the values of the list.
@@ -331,15 +403,15 @@ After the server has executed the template, the page sent to the browser looks l
 
 A template can also call a method of the data, if the method has no parameters (or only the ones you pass in the template) and returns one value, or a value and an error: with a method `func (p Person) Initials() string`, the template can write `{{.Initials}}`.
 
-> **No getters needed.** In Java, a template engine reaches the data of an object through *getter* methods such as `getName()`, and a simple class needs a constructor, getters and setters for every field — so much repetitive *boilerplate* code that libraries like Lombok exist to generate it. Go has no such ceremony. A struct with exported fields is all a template needs, and a *composite literal* such as `Person{Name: "Rob Pike"}` works as a constructor. When a type needs to guarantee something about its values, you write a constructor function like `newItem` in Exercise 2.11 — but only then.
+> **Coming from Spring?** In Java, a template engine reaches the data of an object through *getter* methods such as `getName()`, and a simple class needs a constructor, getters and setters for every field — so much repetitive *boilerplate* code that libraries like Lombok exist to generate it. Go has no such ceremony. A struct with exported fields is all a template needs, and a *composite literal* such as `Person{Name: "Rob Pike"}` works as a constructor. When a type needs to guarantee something about its values, you write a constructor function like `newItem` in Exercise 2.11 — but only then.
 
 ### Exercise 2.5: Hello Objects
 
 *Template: `exercises/part02/02_05_HelloObjects`*
 
-The template contains an application that handles values of the type `Item`, which has a name and a type. Add the following to it:
+The starter code contains an application that handles values of the type `Item`, which has a name and a type. Add the following to it:
 
-- When the user opens the root path of the application in the browser — makes a GET request to it — the page shows the existing form and, above it, a list of the items. The name and the type of every item must be visible.
+- When the user opens the root path of the application in the browser — makes a GET request to it — the page shows the existing form and, above it, a list of the items. The name and the type of every item must be visible, each of them once: the tests check that nothing is shown twice.
 
 You need a handler for the root path in `routes.go` and a `range` in `templates/index.html`. Try the form: add a [party hat](https://en.wikipedia.org/wiki/Party_hat) next to the existing wizard hat.
 
@@ -359,14 +431,16 @@ A form contains fields, such as a text field (`<input type="text">`), and a butt
 
 ```html
 <form action="/" method="post">
-    <input type="text" name="name">
+    <label>Name: <input type="text" name="name"></label>
     <input type="submit" value="Send">
 </form>
 ```
 
+The `label` element gives the field a visible name. Wrapping the field in its label also connects the two: clicking the text moves the cursor into the field, and a screen reader reads the label aloud when the user reaches the field.
+
 When the browser shows this form, the user sees a text field and a button. When the user presses the button, the browser sends the data of the form to the root path of the server (`action="/"`) in a POST request. To send the data somewhere else, change the value of `action`.
 
-The parameters travel in the *body* of the request, encoded in the same way as parameters in an address. If the user types *Ada Lovelace* into the field, the request looks like this:
+The parameters travel in the *body* of the request, encoded in the same way as query parameters in an address. If the user types *Ada Lovelace* into the field, the request looks like this:
 
 ```
 POST / HTTP/1.1
@@ -397,7 +471,7 @@ func create(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-`r.FormValue` parses the body of the request the first time it is called, decodes the values and returns the first value of the named field — or the empty string, if the form had no such field. It also finds parameters in the address, which is usually what you want; if the same name is in both the body and the address, the value in the body comes first. If you need only the values from the body, use `r.PostFormValue`. To parse the form yourself and handle a malformed body as an error, call `r.ParseForm()` and read `r.PostForm`, which is a `url.Values` map like the one you used in Chapter 1.
+`r.FormValue` parses the body of the request the first time it is called, decodes the values and returns the first value of the named field — or the empty string, if the form had no such field. It also finds query parameters in the address, which is usually what you want; if the same name is in both the body and the address, the value in the body comes first. If you need only the values from the body, use `r.PostFormValue`. To parse the form yourself and handle a malformed body as an error, call `r.ParseForm()` and read `r.PostForm`, which is a `url.Values` map like the one you used in Chapter 1.
 
 The same path can have different handlers for different methods. A typical page has a GET handler that shows the page with a form on it and a POST handler that receives the form:
 
@@ -406,7 +480,7 @@ mux.HandleFunc("GET /{$}", app.show)
 mux.HandleFunc("POST /{$}", app.create)
 ```
 
-> **Applications that do not live at the root.** Not every application is served from the root of its server. A company might run several applications on one host name: `https://example.com/app1/` and `https://example.com/app2/`. If a form in the second one says `action="/"`, the browser sends it to `https://example.com/` — the wrong place. One common solution is to write addresses in templates without the leading slash, *relative* to the current page (`action="items"`), and to mount the whole application under its prefix with [`http.StripPrefix`](https://pkg.go.dev/net/http#StripPrefix): `http.Handle("/app2/", http.StripPrefix("/app2", app.routes()))`. The redirects that the handlers send need the same care: `http.Redirect(w, r, "/", ...)` also points at the root of the host, so such an application must add its prefix to the targets of its redirects. In this book, our applications always run at the root, and we use absolute paths such as `/`.
+> **Applications that do not live at the root.** Not every application is served from the root of its server. A company might run several applications on one host name: `https://example.com/app1/` and `https://example.com/app2/`. If a form in the second one says `action="/"`, the browser sends it to `https://example.com/` — the wrong place. One common solution is to write addresses in templates without the leading slash, *relative* to the current page (`action="items"`), and to mount the whole application under its prefix in another mux with [`http.StripPrefix`](https://pkg.go.dev/net/http#StripPrefix): `mux.Handle("/app2/", http.StripPrefix("/app2", app.routes()))`. (`Handle` is like `HandleFunc`, but takes any `http.Handler` instead of a function.) The redirects that the handlers send need the same care: `http.Redirect(w, r, "/", ...)` also points at the root of the host, so such an application must add its prefix to the targets of its redirects. In this book, our applications always run at the root, and we use absolute paths such as `/`.
 
 ### Exercise 2.6: Hello Form
 
@@ -483,13 +557,13 @@ You can watch this happen on the Network tab of the browser's developer tools: s
 
 *Template: `exercises/part02/02_07_HelloPostRedirectGet`*
 
-The template contains an application that lists notes and a form for sending new ones. Add the missing piece: a handler for POST requests to the root path. It adds the value of the form field `data` to the list of notes and redirects the browser to the root path with a GET request, as the POST/Redirect/GET pattern requires.
+The starter code contains an application that lists notes and a form for sending new ones. Add the missing piece: a handler for POST requests to the root path. It adds the value of the form field `data` to the list of notes and redirects the browser to the root path with a GET request, as the POST/Redirect/GET pattern requires.
 
 ## 2.3 Using a Database
 
 > **Learning objectives**
 >
-> - You know the concept object-relational mapping (ORM) and what it means.
+> - You can explain what object-relational mapping (ORM) means.
 > - You can read and write an SQL database from Go with the `database/sql` package.
 > - You can write a *repository*: a type that handles one database table for the rest of the application.
 > - You can write a web application that uses one database table, and can add data to it and list data from it.
@@ -498,11 +572,13 @@ The data of our applications has so far lived in slices and maps — in the memo
 
 Database tables and structs are much alike. A table has columns, a struct has fields; a row of a table corresponds to a struct value. Not surprisingly, programs often describe each table with a type.
 
-Converting values into table rows and back is such a common need that many programming environments have tools for it. The technique is called *object-relational mapping* ([ORM](https://en.wikipedia.org/wiki/Object-relational_mapping)). An ORM library can create tables from type definitions, build queries for you, load related rows automatically and keep track of changed objects. In Java, ORM is standardised by the Jakarta Persistence API (JPA), implemented by libraries such as Hibernate, and Spring Data goes one step further: you declare an interface such as `PersonRepository extends JpaRepository<Person, Long>`, and the framework generates the code for saving, loading and deleting rows when the application starts.
+Converting values into table rows and back is such a common need that many programming environments have tools for it. The technique is called *object-relational mapping* ([ORM](https://en.wikipedia.org/wiki/Object-relational_mapping)). An ORM library can create tables from type definitions, build queries for you, load related rows automatically and keep track of changed objects.
 
-Go has ORM libraries as well — [GORM](https://gorm.io/) and [ent](https://entgo.io/) are popular — but much of the Go community prefers to write SQL by hand. SQL is a powerful language in its own right, a hand-written query does exactly what it says, and there is no hidden machinery that might send a hundred queries where one would do (Chapter 3 shows how easily that happens). A middle way is a tool like [sqlc](https://sqlc.dev/), which reads your SQL queries and *generates* type-safe Go code for them.
+Go has ORM libraries as well — [GORM](https://gorm.io/) and [ent](https://entgo.io/) are popular — but much of the Go community prefers to write SQL by hand. SQL is a powerful language in its own right, a hand-written query does exactly what it says, and there is no hidden machinery that might send a hundred queries where one would do (Section 3.3 shows how easily that happens). A middle way is a tool like [sqlc](https://sqlc.dev/), which reads your SQL queries and *generates* type-safe Go code for them.
 
 In this book we use the standard library's [`database/sql`](https://pkg.go.dev/database/sql) package and write our own SQL. That way you see every query your application makes, and you can use the SQL you already know.
+
+> **Coming from Spring?** In Java, ORM is standardised by the Jakarta Persistence API (JPA) and implemented by libraries such as Hibernate. Spring Data goes one step further: you declare an interface, and the framework generates the code for saving, loading and deleting rows when the application starts. The repositories we write by hand later in this section are the same idea written out: where Spring generates `findAll` and `save`, we write them ourselves, in a few lines each.
 
 ### database/sql and a driver
 
@@ -536,6 +612,8 @@ if err != nil {
 defer db.Close()
 ```
 
+`defer db.Close()` closes the database when the surrounding function returns. (In a `main` function that ends with `log.Fatal` it needs a little more care; "A repository for a table" below shows why.)
+
 The returned `*sql.DB` is not a single connection but a *pool* of connections, which `database/sql` opens and reuses as needed. It is safe to use from many goroutines at once, so the whole application shares one `*sql.DB`, created in `main` when the program starts. (`sql.Open` does not even connect yet; it only checks its arguments. The first query, or a call to `db.Ping()`, makes the first connection.)
 
 > **Other databases.** Switching to another database means choosing another driver and adjusting the SQL where the dialects differ. For PostgreSQL, for example, a common choice is [`github.com/jackc/pgx`](https://github.com/jackc/pgx), and its queries use the placeholders `$1`, `$2` instead of `?`. The structure of the Go code stays the same.
@@ -566,11 +644,11 @@ func openDatabase(path string) (*sql.DB, error) {
 }
 ```
 
-In SQLite, a column declared `INTEGER PRIMARY KEY` gets its value automatically: when you insert a row without an `id`, the database assigns the next free number. This plays the role of the generated primary key that JPA configures with annotations.
+In SQLite, a column declared `INTEGER PRIMARY KEY` gets its value automatically: when you insert a row without an `id`, the database assigns the next free number.
 
 `db.SetMaxOpenConns(1)` limits the pool to a single connection. SQLite allows only one connection to write at a time anyway, and the special path `":memory:"`, which the tests use for a fresh database that lives only in memory, would otherwise give every new connection a different, empty database. For a large production application you would choose differently; for us, one connection is simple and reliable.
 
-As an application evolves, its tables change, and running `CREATE TABLE IF NOT EXISTS` is no longer enough. Real projects use *migrations* — numbered SQL scripts that take the database from one version of the schema to the next. We come back to them later in the book.
+As an application evolves, its tables change, and running `CREATE TABLE IF NOT EXISTS` is no longer enough. Real projects use *migrations* — numbered SQL scripts that take the database from one version of the schema to the next. Section 3.2 shows the problem in the chapter's example application, and Section 4.6 says where migrations belong when an application is deployed.
 
 ### Writing and reading data
 
@@ -652,9 +730,7 @@ func (repo *personRepository) Save(name string) error {
 }
 ```
 
-This is the same idea as a Spring Data repository, only written out: where Spring generates `findAll` and `save` from an interface declaration, we write them ourselves, in a few lines each.
-
-The application gets the repository through its constructor. `main` opens the database and passes it in — dependency injection once more:
+The application gets the repository through its constructor, and `main` opens the database and passes it in:
 
 ```go
 type application struct {
@@ -709,11 +785,13 @@ func main() {
 }
 ```
 
-Notice that the database is closed with an ordinary call, not with `defer`. `log.Fatal` ends the program with `os.Exit`, which does not run deferred calls, so a `defer db.Close()` above `log.Fatal(http.ListenAndServe(...))` would never be executed.
+The database travels from `main` into `newApplication`, and from there into the repository. Neither the application nor the repository opens a database of its own; each is *given* the one it uses. This technique has a name, **dependency injection**: the things a piece of code depends on — a database, a configuration value, another service — are handed to it from the outside, usually as parameters of a constructor function, instead of being created inside it. Large frameworks do the handing over automatically, guided by annotations. Go programs do it by hand, in plain code, and get the same benefits without hidden machinery: the parts of the program depend less on each other, and a test can give them a different database, as we will see in a moment. James Shore's [Dependency Injection Demystified](https://www.jamesshore.com/v2/blog/2006/dependency-injection-demystified) is a short and readable account of the idea.
+
+Notice also that the database is closed with an ordinary call, not with `defer`. `log.Fatal` ends the program with `os.Exit`, which does not run deferred calls, so a `defer db.Close()` above `log.Fatal(http.ListenAndServe(...))` would never be executed.
 
 Every database call can fail — the disk is full, the file is locked — so every handler checks the error. A failed database call is not the user's fault, so the answer is `500 Internal Server Error`, and the details go to the server's log, not to the user's browser: error messages can reveal things about the system that strangers should not see.
 
-Notice also that the application no longer needs a mutex. The data is in the database, and `*sql.DB` handles concurrent use by itself.
+The application no longer needs a mutex, either. The data is in the database, and `*sql.DB` handles concurrent use by itself.
 
 The tests of the database exercises create the application with an in-memory database:
 
@@ -723,7 +801,7 @@ db, err := openDatabase(":memory:")
 handler := newApplication(db).routes()
 ```
 
-Each test gets a fresh, empty database, and nothing is left behind on the disk. This is one of the practical benefits of passing dependencies in instead of creating them inside the application: the tests decide which database the application uses.
+Each test gets a fresh, empty database, and nothing is left behind on the disk. This is dependency injection paying off: the tests decide which database the application uses.
 
 > **Looking inside the database.** The exercises store their data in the file `database.db` in the exercise folder. To start over with an empty database, stop the application and delete the file. To see what is in the database, use the `sqlite3` command-line tool (available for all operating systems from [sqlite.org](https://www.sqlite.org/download.html), and preinstalled on macOS and many Linux systems) or a graphical tool such as [DB Browser for SQLite](https://sqlitebrowser.org/):
 >
@@ -752,7 +830,7 @@ Do not change the HTML page.
 
 *Template: `exercises/part02/02_09_PersonDatabase`*
 
-Following the example above, build an application for saving and listing persons. The template includes `templates/index.html`, which lists the persons and has a form for adding a new one, and `db.go`, which creates a `person` table with the columns `id` and `name`.
+Following the example above, build an application for saving and listing persons. The starter code includes `templates/index.html`, which lists the persons and has a form for adding a new one — its text field is called `name` — and `db.go`, which creates a `person` table with the columns `id` and `name`.
 
 1. In `person.go`, write a type `Person` with the fields `ID` and `Name`.
 2. In `person.go`, write a type `personRepository` that holds a `*sql.DB`, with a method that returns all persons and a method that saves a new person.
@@ -760,22 +838,22 @@ Following the example above, build an application for saving and listing persons
     - A handler for GET requests to the root path, which fetches all persons from the database and shows them with `templates/index.html`.
     - A handler for POST requests to the root path, which saves a new person with the name from the form and redirects the browser back to the root path.
 
-This exercise is worth two exercises.
+This is a longer exercise: plan about twice the time of the others.
 
 ## 2.4 Path Variables
 
 > **Learning objectives**
 >
 > - You know that paths are used to identify resources.
-> - You know the concept *path variable*.
+> - You can explain what a *path variable* is.
 > - You can define path variables in the patterns of your handlers.
 > - You can use path variables in web applications that use a database.
 
 Paths identify resources. Often, though, the resources are created while the application runs, and we cannot know their paths in advance: we cannot register a pattern for a person who has not been added yet.
 
-One solution is to handle all such requests in one handler for a fixed path and identify the resource with a request parameter. A request to `/persons?id=3` would then show the person whose `id` is `3`.
+One solution is to handle all such requests in one handler for a fixed path and identify the resource with a query parameter. A request to `/persons?id=3` would then show the person whose `id` is `3`.
 
-Another solution is to treat the path itself as the identifier of the resource: `/persons/3`. Patterns can contain *wildcards*, written in curly braces, which match any one *segment* of a path — the part between two slashes. The pattern `GET /persons/{id}` matches `/persons/3`, `/persons/42` and `/persons/ada`, and the handler gets the value of the segment with `r.PathValue("id")`:
+Another solution is to treat the path itself as the identifier of the resource: `/persons/3`. A pattern can contain a *path variable*: a name in curly braces that matches any one *segment* of a path — the part between two slashes. (Go's own documentation calls path variables *wildcards*.) The pattern `GET /persons/{id}` matches `/persons/3`, `/persons/42` and `/persons/ada`, and the handler reads the value of the path variable with `r.PathValue("id")`:
 
 ```go
 mux.HandleFunc("GET /persons/{id}", app.show)
@@ -788,13 +866,13 @@ func (app *application) show(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-The value is always a string, even when it looks like a number. Paths are meant to be read by humans as well as machines, and `/persons/3` is easier on the eye than `/persons?id=3`. Wildcards were added to Go's `ServeMux` in Go 1.22.
+The value is always a string, even when it looks like a number. Paths are meant to be read by humans as well as machines, and `/persons/3` is easier on the eye than `/persons?id=3`. Path variables were added to Go's `ServeMux` in Go 1.22.
 
-A few more details about wildcards are worth knowing:
+A few more details about path variables are worth knowing:
 
-- A wildcard matches exactly one non-empty segment. `GET /persons/{id}` does not match `/persons/` or `/persons/3/edit`.
-- A wildcard that ends in `...`, such as `/files/{path...}`, matches all the remaining segments: for `/files/a/b/c.txt`, `r.PathValue("path")` returns `a/b/c.txt`.
-- A pattern can contain several wildcards: `/persons/{id}/books/{bookID}`.
+- A path variable matches exactly one non-empty segment. `GET /persons/{id}` does not match `/persons/` or `/persons/3/edit`.
+- A path variable whose name ends in `...`, such as `/files/{path...}`, matches all the remaining segments: for `/files/a/b/c.txt`, `r.PathValue("path")` returns `a/b/c.txt`.
+- A pattern can contain several path variables: `/persons/{id}/books/{bookID}`.
 - When patterns overlap, the most specific one wins. If an application registers both `GET /{$}` and `GET /{id}`, the root path goes to the first handler, because `{id}` never matches an empty segment, and every other one-segment path goes to the second.
 
 ### Path variables and the database
@@ -840,7 +918,7 @@ func (app *application) show(w http.ResponseWriter, r *http.Request) {
 }
 ```
 
-The handler converts the path value to an `int64` with `strconv.ParseInt` (base 10, 64 bits), because the ids in the database are integers. If the conversion fails, the path does not name any person, and the right answer is `404 Not Found` — the resource does not exist. The same goes for a valid number that has no row in the database: `FindByID` returns `sql.ErrNoRows`, which `errors.Is` recognises. Every other error is a problem on the server, so it gets a 500.
+The handler converts the value of the path variable to an `int64` with `strconv.ParseInt` (base 10, 64 bits), because the ids in the database are integers. If the conversion fails, the path does not name any person, and the right answer is `404 Not Found` — the resource does not exist. The same goes for a valid number that has no row in the database: `FindByID` returns `sql.ErrNoRows`, which `errors.Is` recognises. Every other error is a problem on the server, so it gets a 500.
 
 On the list page, each person links to their own page. The template builds the addresses from the ids:
 
@@ -852,24 +930,75 @@ On the list page, each person links to their own page. The template builds the a
 </ul>
 ```
 
+### Changing and deleting through forms
+
+A path that identifies one row is also the natural address for changing or deleting it. An HTML form can only send GET and POST requests, so both operations are POST requests, to two different paths:
+
+```go
+mux.HandleFunc("POST /{id}", app.update)        // change the person
+mux.HandleFunc("POST /{id}/delete", app.remove) // delete the person
+```
+
+The page of a person, `person.html`, gets two forms. The first is filled in advance with the current name, so that the user edits the old value instead of typing everything again:
+
+```html
+<form action="/{{.ID}}" method="post">
+    <label>Name: <input type="text" name="name" value="{{.Name}}"></label>
+    <input type="submit" value="Save">
+</form>
+
+<form action="/{{.ID}}/delete" method="post">
+    <input type="submit" value="Delete">
+</form>
+```
+
+The repository gets a method for each statement, and the handlers follow the pattern you already know — read the path variable, call the repository, redirect:
+
+```go
+func (repo *personRepository) Update(id int64, name string) error {
+	_, err := repo.db.Exec("UPDATE person SET name = ? WHERE id = ?", name, id)
+	return err
+}
+
+func (repo *personRepository) Delete(id int64) error {
+	_, err := repo.db.Exec("DELETE FROM person WHERE id = ?", id)
+	return err
+}
+
+func (app *application) update(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	if err := app.persons.Update(id, r.FormValue("name")); err != nil {
+		serverError(w, err)
+		return
+	}
+	http.Redirect(w, r, fmt.Sprintf("/%d", id), http.StatusSeeOther)
+}
+```
+
+After an update the browser is sent back to the page of the person; `remove` is the same with `Delete`, and redirects to the list, because the person's own page no longer exists. Deleting must never be a link: a link makes a GET request, and GET requests are made by browsers that load pages in advance and by search engines that follow every link they find. Requests that change something are POST requests. (Programs that are not browsers can use the methods `PUT` and `DELETE` for the same operations; Section 6.4 does.)
+
 ### Exercise 2.10: Hello Path Variables
 
 *Template: `exercises/part02/02_10_HelloPathVariables`*
 
-The template contains an application that handles values of the type `Item`. A request to the root path shows the default hat. The application also has a map with a variety of hats in it.
+The starter code contains an application that handles values of the type `Item`. A request to the root path shows the default hat. The application also has a map with a variety of hats in it.
 
 Add the possibility to look up hats from the map by path. For example, a request to the path `/ascot` shows the details of the hat "Ascot cap", and a request to `/bicorne` the details of the hat "Bicorne".
 
-Register a handler for one-segment paths with a wildcard, and show the hat whose key in the map is the value of the wildcard. Use the same template, `templates/index.html`, as the root path. If the map has no hat with that key, answer with 404 (`http.NotFound`).
+Register a handler for one-segment paths with a path variable, and show the hat whose key in the map is the value of the path variable. Use the same template, `templates/index.html`, as the root path. If the map has no hat with that key, answer with 404 (`http.NotFound`).
 
 ### Exercise 2.11: Hello Individual Pages
 
 *Template: `exercises/part02/02_11_HelloIndividualPages`*
 
-In the previous exercise, all hats were shown on the same page. It would be nicer if every hat had its own page — at least from the user's point of view. The template contains an application that lists the existing hats and lets the user add new ones. Next to each hat is a link that should lead to the hat's own page.
+In the previous exercise, all hats were shown on the same page. It would be nicer if every hat had its own page — at least from the user's point of view. The starter code contains an application that lists the existing hats and lets the user add new ones. Next to each hat is a link that should lead to the hat's own page.
 
 1. Write a new template, `templates/single.html`, that shows the name and the type of one item.
-2. Register a handler for the page of a single item. As in the previous exercise, it handles one-segment paths with a wildcard, and finds the item whose `Identifier` matches the value of the wildcard. If there is none, answer with 404.
+2. Register a handler for the page of a single item. As in the previous exercise, it handles one-segment paths with a path variable, and finds the item whose `Identifier` matches the value of the path variable. If there is none, answer with 404.
 
 Unlike in the previous exercise, the identifier of an item is not a fixed word: `newItem` creates a random identifier for every new item with `crypto/rand.Text()`. Look at the links on the list page to see what the identifiers look like.
 
@@ -882,14 +1011,14 @@ In this exercise you build an application for managing tasks, with the tasks sto
 The application needs the following features:
 
 - **Listing all tasks.** A GET request to the root path shows the page `index.html` with all the tasks. The template expects a slice of `Todo` values and links each task to the path `/` followed by its id.
-- **Adding a task.** When the user fills in the form and sends it, the application saves a new task with the name from the form and redirects the browser back to the list.
+- **Adding a task.** When the user fills in the form and sends it, the application saves a new task with the name from the form field `name` and redirects the browser back to the list.
 - **Showing a single task.** When the user clicks a task, the application shows the page `todo.html` with the details of that one task. In addition, every time the page of a task is shown, its counter `Checked` grows by one. Implement this by fetching the task from the database, increasing its `Checked` field, and saving the changed task back to the database with an `UPDATE` statement — then show the page with the updated value. If the task does not exist, or the path is not a number, answer with 404.
 
 Write a `todoRepository` type in `todo.go` with the methods you need (for example `FindAll`, `Save`, `FindByID` and `Update`), and the handlers in `routes.go`.
 
-> **Think about it.** If two users open the page of the same task at the same moment, both handlers may fetch the task with `Checked` equal to 5, both increase it to 6 and both save 6: one view is lost. Even our single database connection does not prevent this: it runs one statement at a time, but the other request's statements can run between our `SELECT` and our `UPDATE`. A single statement, `UPDATE todo SET checked = checked + 1 WHERE id = ?`, does the increase inside the database, which never loses an update. For this exercise, the fetch–change–save approach is fine, but keep the problem in mind: Chapter 3 discusses transactions, the general tool for such situations.
+> **Think about it.** If two users open the page of the same task at the same moment, both handlers may fetch the task with `Checked` equal to 5, both increase it to 6 and both save 6: one view is lost. Even our single database connection does not prevent this: it runs one statement at a time, but the other request's statements can run between our `SELECT` and our `UPDATE`. A single statement, `UPDATE todo SET checked = checked + 1 WHERE id = ?`, does the increase inside the database, which never loses an update. For this exercise, the fetch–change–save approach is fine, but keep the problem in mind: Section 3.2 discusses transactions, the general tool for such situations.
 
-This exercise is worth two exercises.
+This is a longer exercise: plan about twice the time of the others.
 
 ## 2.5 Summary
 
@@ -897,4 +1026,4 @@ In this chapter we built views from templates with `html/template` and showed da
 
 In the next chapter, our databases grow from one table to several related tables, and we look at what that means for queries, consistency and performance.
 
-Before moving on, take a moment to reflect. What happens, step by step, between the moment a user presses the button of a form and the moment they see the updated page? Try writing a multiple-choice question about this chapter that tests whether a classmate understands why the POST handler answers with a redirect.
+Before moving on, take a moment to reflect. What happens, step by step, between the moment a user presses the button of a form and the moment they see the updated page? Then write a question that would test whether another reader has understood why the POST handler answers with a redirect — and answer it.

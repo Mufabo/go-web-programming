@@ -23,6 +23,11 @@ type airportRepository struct {
 
 // FindAll returns all airports ordered by name. The Aircraft field of the
 // airports is not filled in yet: change this method so that it is.
+//
+// Do not run a query for the aircraft while the loop below is still reading
+// the airports: there is only one database connection, and the second query
+// would wait for it forever. Read all the airports first, as this method
+// does, and fetch the aircraft after the loop.
 func (repo *airportRepository) FindAll() ([]Airport, error) {
 	rows, err := repo.db.Query("SELECT id, identifier, name FROM airport ORDER BY name")
 	if err != nil {

@@ -70,10 +70,10 @@ func (app *application) listBanks(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	render(w, "banks.html", struct {
-		Banks            []Bank
-		Page, Prev, Next int
-		HasPrev, HasNext bool
-	}{banks, page, page - 1, page + 1, page > 0, len(banks) == banksPerPage})
+		Banks              []Bank
+		Number, Prev, Next int // Number is for people, who count from 1
+		HasPrev, HasNext   bool
+	}{banks, page + 1, page - 1, page + 1, page > 0, len(banks) == banksPerPage})
 }
 
 func (app *application) createBank(w http.ResponseWriter, r *http.Request) {
@@ -228,13 +228,17 @@ func (app *application) transfer(w http.ResponseWriter, r *http.Request) {
 	}
 
 	err = app.accounts.Transfer(r.Context(), fromID, toID, amount)
-	if errors.Is(err, errNoSuchAccount) {
+	switch {
+	case errors.Is(err, errNoSuchAccount):
+		// The account in the address does not exist.
 		http.NotFound(w, r)
 		return
-	} else if errors.Is(err, errInsufficientFunds) || errors.Is(err, errBalanceTooLarge) || errors.Is(err, errInvalidAmount) {
+	case errors.Is(err, errNoSuchTarget), errors.Is(err, errInsufficientFunds),
+		errors.Is(err, errBalanceTooLarge), errors.Is(err, errInvalidAmount):
+		// The form asked for something that cannot be done.
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
-	} else if err != nil {
+	case err != nil:
 		serverError(w, err)
 		return
 	}

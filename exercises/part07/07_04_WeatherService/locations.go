@@ -45,7 +45,9 @@ func (repo *locationRepository) Save(l Location) error {
 	return err
 }
 
-// locationService is used by the handlers. Add the cache here.
+// locationService is used by the handlers. Add the cache here. If the cache
+// has maps, remember that a map must be made before anything is stored in
+// it: newApplication in routes.go creates the service.
 type locationService struct {
 	locations *locationRepository
 }

@@ -17,9 +17,10 @@ on:
 permissions:
   contents: read
 
-# A newer commit replaces the older run of a pull request. Runs on main and
-# on tags are never cancelled, so a release cannot be stopped half-way; a
-# newer push waits for its turn instead.
+# A newer commit replaces the older run of a pull request. A run on main or
+# on a tag is never cancelled once it has started, so a release cannot be
+# stopped half-way; a newer push waits for its turn. Only one run can wait:
+# a run that is still queued is replaced by a newer one for the same ref.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

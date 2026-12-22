@@ -1,16 +1,16 @@
 # The Web and Your First Go Server
 
-After this chapter you will know, in broad terms, how the Internet works. You will know the concepts URI, DNS, HTTP and HTML, and the parts of a URI called the *path* and the *request parameters*. You will know the two most important methods of the HTTP protocol, GET and POST, and recognise common requests and responses. You will understand the client–server model. You will write a simple browser and a simple server in Go using nothing but network connections, and then take your first steps with Go's `net/http` package by writing several web applications that answer requests.
+After this chapter you will know, in broad terms, how the Internet works. You will be able to explain what URIs, DNS, HTTP and HTML are, and to name the parts of a URI called the *path* and the *query parameters*. You will know the two most important methods of the HTTP protocol, GET and POST, and recognise common requests and responses. You will understand the client–server model. You will write a simple browser and a simple server in Go using nothing but network connections, and then take your first steps with Go's `net/http` package by writing several web applications that answer requests.
 
-The chapter is designed as about one week of work.
+Plan about a week for this chapter.
 
 ## 1.1 The Building Blocks of the Internet
 
 > **Learning objectives**
 >
 > - You know in broad terms how the Internet works.
-> - You know the concepts URI, DNS, HTTP and HTML.
-> - You know the concepts *path* and *request parameter*.
+> - You can explain what a URI, DNS, HTTP and HTML are.
+> - You can explain what the *path* and the *query parameters* of an address are.
 > - You know the basic structure of GET and POST requests at the level of the HTTP protocol.
 > - You recognise the parts of an HTTP response sent by a server.
 
@@ -55,9 +55,9 @@ After the host and port, an address can contain a path to the document, query pa
 path/document.extension?parameter=value&another=value#anchor
 ```
 
-- `path`: the path to the resource on the server, for example `https://www.helsinki.fi/en/news`.
+- `path`: the path to the resource on the server, for example `/en/news` in `https://www.helsinki.fi/en/news`.
 - `document` and `.extension`: the resource and its file type, for example `list.pdf`. Modern web applications often leave these out, and the path alone identifies the resource.
-- `parameters`: key–value pairs that give the server extra information, for example a search term. Each key is separated from its value with `=`, and the pairs are separated from each other with `&`.
+- `parameter=value`: the *query parameters* — key–value pairs after the question mark that give the server extra information, for example a search term. Each key is separated from its value with `=`, and the pairs are separated from each other with `&`.
 - `anchor`: tells the browser which part of the document to scroll to. The anchor is never sent to the server; the browser handles it on its own.
 
 Together these identify the protocol, the computer and the resource on that computer.
@@ -97,14 +97,14 @@ optional body
 
 The method tells the server what kind of request this is (for example `GET` or `POST`). The path tells where the resource is on the server, and it can contain the path, document and extension, and query parameters of the URI (for example `/news/index.html?limit=10`). The version tells which version of HTTP the client speaks (for example `HTTP/1.1`).
 
-Here is an example of a very simple — but common — request. Notice that by the time this message is sent, the connection to the server has already been opened: HTTP has nothing to do with opening connections.
+Here is the simplest possible request, in the format of the old HTTP/1.0: a single line and the empty line that ends it. Notice that by the time this message is sent, the connection to the server has already been opened: HTTP has nothing to do with opening connections.
 
 ```
 GET /index.html HTTP/1.0
 
 ```
 
-HTTP/1.1 makes it possible to run several servers behind one IP address, a technique called *virtual hosting*. The computer listening at the address may run several web sites itself, or it may act as a router that forwards each request to a machine inside, for example, a company's internal network.
+HTTP/1.0 is hardly used any more. Its successor, HTTP/1.1, makes it possible to run several servers behind one IP address, a technique called *virtual hosting*. The computer listening at the address may run several web sites itself, or it may act as a router that forwards each request to a machine inside, for example, a company's internal network.
 
 Because one IP address can serve many sites, the path alone is not enough to find the right resource: it could belong to any of the sites. In HTTP/1.1, every request must therefore include a `Host` header that names the site:
 
@@ -281,7 +281,7 @@ Modern web pages contain much more than a tree of HTML elements. Linked resource
 
 > **Learning objectives**
 >
-> - You know the client–server model.
+> - You can explain the client–server model.
 > - You know in broad terms how web servers and browsers work.
 > - You can write a simple server and a simple browser in Go.
 
@@ -359,7 +359,7 @@ Send the same kind of request as the example above: an HTTP/1.1 `GET` request wi
 
 Read the input from the `in` parameter (for example with `bufio.NewScanner(in)`) and write all output to `out`, not directly to `os.Stdout`. The tests feed the program their own input and examine its output.
 
-Below is an example of how the program works. The user typed `example.com`.
+Below is an example of how the program works. The user typed `example.com`. Print the two banners and the prompt as in the example: the tests look for the texts `THE INTERNETS!`, `Where to?` and `RESPONSE` in the output, and for the response that follows them.
 
 ```
 ================
@@ -463,7 +463,7 @@ for {
 }
 ```
 
-A server like this handles one request at a time: while it is busy with one client, the others wait. Real web servers handle many requests simultaneously. In many languages that requires threads or a complex event-driven design, but Go has a lightweight building block for it built into the language: the *goroutine*. Writing `go handle(conn)` instead of `handle(conn)` runs the function in a new goroutine and immediately continues the loop to wait for the next connection. Go's own HTTP server does exactly this, running every connection in its own goroutine. We take a closer look at goroutines in Chapter 7; until then, the servers we write ourselves handle one connection at a time.
+A server like this handles one request at a time: while it is busy with one client, the others wait. Real web servers handle many requests simultaneously. In many languages that requires threads or a complex event-driven design, but Go has a lightweight building block for it built into the language: the *goroutine*. Writing `go handle(conn)` instead of `handle(conn)` runs the function in a new goroutine and immediately continues the loop to wait for the next connection. Go's own HTTP server does exactly this, running every connection in its own goroutine. We take a closer look at goroutines in Section 7.4; until then, the servers we write ourselves handle one connection at a time.
 
 ### Exercise 1.2: Hello Server!
 
@@ -509,25 +509,22 @@ In this section we looked at how browsers and servers work, and wrote a simple b
 > **Learning objectives**
 >
 > - You know what the `net/http` package offers for building web applications.
-> - You know the concepts *inversion of control* and *dependency injection*.
-> - You know how inversion of control and dependency injection appear in Go web applications.
+> - You can explain what *inversion of control* means, and where it appears in a Go web application.
 > - You can write a web application in Go that responds to requests.
 
 Many languages build web applications on top of a large framework: Java has Spring, Python has Django, Ruby has Rails. Go is different. Its standard library contains the [`net/http`](https://pkg.go.dev/net/http) package, which provides a complete HTTP server — the same one that runs large production services — together with a *request router* that decides which code handles which request. Much of building a web application consists of using these library functions to define (1) which addresses the application answers to and (2) what it does with each request. The server itself, with all the details of HTTP/1.1 and HTTP/2, comes for free.
 
 There are many third-party routers and frameworks for Go, and they can be useful in large projects. This book does not use them. The standard library is enough for everything the book covers, and it lets you see how every part works.
 
-### Inversion of control and dependency injection
+### Inversion of control
 
-Before we write our first application, two concepts that appear in all web programming — whatever the language — deserve a name.
+Before we write our first application, one idea that appears in all web programming — whatever the language — deserves a name.
 
 **Inversion of control** is a principle found in frameworks and libraries: the responsibility for running the program, and for deciding when its parts are called, moves from the programmer to the framework. A program that reads input and prints output is in control: it decides what happens next. A web application is not. It waits, and whenever a request arrives, the server calls the right piece of the application's code. You write the pieces and tell the server about them; the server decides when they run. This is sometimes called the *Hollywood principle*: "don't call us, we'll call you". It means you do not have to deal with every detail yourself — but understanding how your program runs also requires some understanding of how the server works.
 
-**Dependency injection** is a design pattern in which the things a piece of code depends on — a database connection, a configuration value, another service — are *given* to it from the outside instead of being created inside it. In its simplest form, this means that a struct does not create its own fields' values, but receives them as parameters of a constructor function.
+Large frameworks take the idea further and also create the application's objects and connect them to each other. Go programs do that part by hand, in plain code, and Section 2.3 gives the technique its name — *dependency injection* — when our applications get their first real dependency, a database.
 
-Some frameworks combine the two ideas into a *container*: the framework creates the application's objects and connects them to each other automatically, guided by annotations. Spring, which the original version of this course used, works like that. Go programs usually do the same thing by hand, in plain code: `main` creates the dependencies and passes them to the parts that need them. This is still dependency injection, and it brings the same benefits — the parts of the program depend less on each other, and in tests you can give them test versions of their dependencies — without any hidden machinery. You will see this many times in the following chapters, starting with the database in Chapter 2.
-
-You can read more about these ideas in James Shore's [Dependency Injection Demystified](https://www.jamesshore.com/v2/blog/2006/dependency-injection-demystified) and Martin Fowler's article [Inversion of Control Containers and the Dependency Injection pattern](https://martinfowler.com/articles/injection.html).
+You can read more about the idea in Martin Fowler's article [Inversion of Control Containers and the Dependency Injection pattern](https://martinfowler.com/articles/injection.html).
 
 ### Creating a Go project
 
@@ -645,6 +642,30 @@ Implement the `routes` function in `routes.go` so that the application answers G
 
 Start the server with `go run .` in the exercise folder, open your browser at [http://localhost:8080](http://localhost:8080), and you should see the text "Hello World!". Then try some other address, such as `http://localhost:8080/anything/at/all`. Finally, run the tests with `go test`.
 
+### How the tests work
+
+Exercise 1.4 was the first whose tests call a handler, and almost every exercise from here on is tested the same way. Its tests look roughly like this:
+
+```go
+func TestAnyPathSaysHelloWorld(t *testing.T) {
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/some/path", nil)
+
+	routes().ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Errorf("status should be 200, was %d", recorder.Code)
+	}
+	if recorder.Body.String() != "Hello World!" {
+		t.Errorf("body should be %q, was %q", "Hello World!", recorder.Body.String())
+	}
+}
+```
+
+The package [`net/http/httptest`](https://pkg.go.dev/net/http/httptest) provides two things that make testing web applications pleasant. `httptest.NewRequest` creates a request as if it had arrived at the server, and `httptest.NewRecorder` creates a `ResponseWriter` that records everything written to it: the status code, the headers and the body. The test calls the handler's `ServeHTTP` method directly — no server is started, no port is opened, and the test runs in a fraction of a millisecond. Because `routes()` returns an `http.Handler`, the test exercises exactly the same code as a real request would.
+
+When a test fails, `go test` prints the message of the failed check — here, what the status or the body should have been and what it was. Open the test file of each exercise (`routes_test.go`) and read it when you are stuck. Tests are documentation too: they tell you exactly what the application is expected to do. Section 4.5 looks at testing web applications in depth, and from there on you write tests of your own.
+
 ### Stopping the server
 
 A server started with `go run .` runs until you stop it. Stop it by pressing **Ctrl+C** in the terminal where it runs. Only one program at a time can listen on a port, so if you start a second server while the first is still running, the second one fails with an error such as `listen tcp :8080: bind: address already in use` (on Windows: `Only one usage of each socket address ... is normally permitted`).
@@ -683,7 +704,7 @@ func routes() http.Handler {
 
 What about requests that no pattern matches, such as `/public`? The `ServeMux` answers them for you with `404 Not Found`. And if the path matches but the method does not — say, a POST request to `/secret` — it answers `405 Method Not Allowed`.
 
-> **The rules of patterns.** A few more rules will be useful later. A pattern that ends in a slash, such as `/static/`, matches the path itself *and every path below it*, such as `/static/style.css`. That is why `/` matches everything. To match only the root path and nothing below it, write `/{$}`. Patterns can also contain *wildcards* in curly braces, such as `/books/{id}`; we meet them in Chapter 2. When several patterns match a request, the most specific one wins: if you register both `GET /` and `GET /secret`, requests to `/secret` go to the second handler and everything else to the first. These rules were added to `ServeMux` in Go 1.22. Older code and tutorials often check `r.Method` and `r.URL.Path` by hand inside the handler instead; with a modern Go, you do not need to.
+> **The rules of patterns.** A few more rules will be useful later. A pattern that ends in a slash, such as `/static/`, matches the path itself *and every path below it*, such as `/static/style.css`. That is why `/` matches everything. To match only the root path and nothing below it, write `/{$}`. Patterns can also contain *path variables* in curly braces, such as `/books/{id}`; we meet them in Section 2.4. When several patterns match a request, the most specific one wins: if you register both `GET /` and `GET /secret`, requests to `/secret` go to the second handler and everything else to the first. Methods in patterns, path variables and `{$}` were added to `ServeMux` in Go 1.22. Older code and tutorials often check `r.Method` and `r.URL.Path` by hand inside the handler instead; with a modern Go, you do not need to.
 
 ### Exercise 1.5: Hello Path
 
@@ -727,16 +748,17 @@ Implement the following in `routes.go`:
 
 - A GET request to the path `/hello` returns the text `Hello`.
 - A GET request to the path `/paths` returns the text `Paths`.
+- A GET request to the root path `/` — and only to it — returns the text `Root`.
 
-Requests to other paths are answered with status 404.
+Requests to all other paths, such as `/hello/there` or `/nothing`, are answered with status 404. The box "The rules of patterns" above tells how to write a pattern that matches the root path and nothing below it.
 
-### Request parameters
+### Query parameters
 
-A client can send data to the server in *request parameters*. Let us first look at parameters that are part of the address. In the request `http://localhost:8080/secret?is=turnip`, there is a parameter named `is` whose value is `turnip`.
+A client can send data to the server in *request parameters*. There are two kinds. *Query parameters* are part of the address; *form values* travel in the body of a POST request, and we meet them in Section 2.2. In this chapter we use query parameters. In the request `http://localhost:8080/secret?is=turnip`, there is a query parameter named `is` whose value is `turnip`.
 
-Parameters are added to an address by writing a question mark after the path, then the name of the parameter, an equals sign and the value. In Go, the parsed parameters are available from the request's URL: `r.URL.Query()` returns them as a [`url.Values`](https://pkg.go.dev/net/url#Values), and its `Get` method returns the value of one parameter.
+Query parameters are added to an address by writing a question mark after the path, then the name of the parameter, an equals sign and the value. In Go, the parsed parameters are available from the request's URL: `r.URL.Query()` returns them as a [`url.Values`](https://pkg.go.dev/net/url#Values), and its `Get` method returns the value of one parameter.
 
-The application below greets everyone who makes a request. It handles requests to the path `/hi`, and adds the value of the request's `name` parameter to the greeting:
+The application below greets everyone who makes a request. It handles requests to the path `/hi`, and adds the value of the query parameter `name` to the greeting:
 
 ```go
 package main
@@ -772,7 +794,7 @@ What if the parameter is missing entirely? Then `Get` returns the empty string, 
 
 Implement the following in `routes.go`:
 
-- A GET request to the path `/hello` returns the text `Hello ` followed by the value of the request parameter `param`. For example, a request to `/hello?param=world` returns `Hello world`.
+- A GET request to the path `/hello` returns the text `Hello ` followed by the value of the query parameter `param`. For example, a request to `/hello?param=world` returns `Hello world`.
 
 When there are several parameters, they are separated with `&`. The address below has three parameters, `first`, `second` and `third`, whose values are `1`, `2` and `3`:
 
@@ -798,7 +820,7 @@ Note that `r.URL.Query()` parses the parameters again every time it is called, s
 
 Implement the following in `routes.go`:
 
-- A GET request to the path `/greet` has the parameters `name` and `greeting`. The response contains first the greeting and then the name, separated by a comma and a space.
+- A GET request to the path `/greet` has the query parameters `name` and `greeting`. The response contains first the greeting and then the name, separated by a comma and a space.
 
 For example, a request to `/greet?greeting=Greetings&name=Earthling` returns the text `Greetings, Earthling`, and a request to `/greet?greeting=Oi&name=Mate` returns `Oi, Mate`. The order of the parameters in the address does not matter.
 
@@ -834,8 +856,7 @@ There is nothing magical about reading parameters. The server reads the request 
 
 Implement the following in `routes.go`:
 
-- A GET request to the path `/hello` returns the text `Hello ` followed by the value of the parameter `param`.
-- A GET request to the path `/params` returns the names and values of all the request parameters, one parameter per line in the form `name=value`, sorted by name. If a parameter appears several times, show its first value (which is what `Get` returns). Every line, including the last, ends with a line break.
+- A GET request to the path `/params` returns the names and values of all the query parameters, one parameter per line in the form `name=value`, sorted by name. If a parameter appears several times, show its first value (which is what `Get` returns). Every line, including the last, ends with a line break.
 
 For example, a request to `/params?hello=world&it=works` returns
 
@@ -844,9 +865,11 @@ hello=world
 it=works
 ```
 
+and a request to `/params?tag=go&tag=web` returns the single line `tag=go`.
+
 ### Numbers as parameters
 
-Request parameters always arrive as text. If a handler needs a number, it must convert the text, and the conversion can fail: anyone can type `?age=old` into the address bar. The function [`strconv.Atoi`](https://pkg.go.dev/strconv#Atoi) converts a string to an `int` and returns an error if the string is not a valid integer.
+Query parameters always arrive as text. If a handler needs a number, it must convert the text, and the conversion can fail: anyone can type `?age=old` into the address bar. The function [`strconv.Atoi`](https://pkg.go.dev/strconv#Atoi) converts a string to an `int` and returns an error if the string is not a valid integer.
 
 When a conversion fails, the request was faulty, and the right answer is the status code `400 Bad Request`. The function `http.Error` writes an error response with a given status code and message. Remember to `return` after calling it — `http.Error` does not stop the handler.
 
@@ -867,7 +890,7 @@ func greetWithAge(w http.ResponseWriter, r *http.Request) {
 
 A missing parameter is handled by the same check: `Get` returns the empty string, and `strconv.Atoi("")` fails.
 
-In Go, `int` is 64 bits wide on all the 64-bit platforms you are likely to use, so it holds values up to about 9.2 × 10^18^. Squaring a number of half a million, for example, is no problem.
+In Go, `int` is 64 bits wide on all the 64-bit platforms you are likely to use, so it holds values up to about 9.2 × 10¹⁸. A square overflows only when the number itself is larger than about three billion.
 
 ### Exercise 1.10: Square
 
@@ -892,34 +915,10 @@ Implement the following in `routes.go`:
 
 Both handlers have to read and convert the same two parameters. Consider writing a helper function for that, so that the code is not written twice.
 
-### How the tests work
-
-Since Exercise 1.4, the tests of the exercises have looked roughly like this:
-
-```go
-func TestPath(t *testing.T) {
-	recorder := httptest.NewRecorder()
-	request := httptest.NewRequest(http.MethodGet, "/path", nil)
-
-	routes().ServeHTTP(recorder, request)
-
-	if recorder.Code != http.StatusOK {
-		t.Errorf("status should be 200, was %d", recorder.Code)
-	}
-	if recorder.Body.String() != "Correct!" {
-		t.Errorf("body should be %q, was %q", "Correct!", recorder.Body.String())
-	}
-}
-```
-
-The package [`net/http/httptest`](https://pkg.go.dev/net/http/httptest) provides two things that make testing web applications pleasant. `httptest.NewRequest` creates a request as if it had arrived at the server, and `httptest.NewRecorder` creates a `ResponseWriter` that records everything written to it: the status code, the headers and the body. The test calls the handler's `ServeHTTP` method directly — no server is started, no port is opened, and the test runs in a fraction of a millisecond. Because `routes()` returns an `http.Handler`, the test exercises exactly the same code as a real request would.
-
-Open the test files of the exercises (`routes_test.go`) and read them. Tests are documentation too: they tell you exactly what the application is expected to do. Chapter 4 looks at testing web applications in depth, and from there on you write tests of your own.
-
 ## 1.4 Summary
 
-In this chapter we looked at how the Internet works and at its key concepts: URIs, DNS, HTTP and HTML. We studied what HTTP requests and responses look like, wrote a simple browser and a simple server in Go with nothing but TCP connections, and saw how much work the standard library's `net/http` package takes off our hands. With it we wrote our first web applications: handlers registered for paths in a `ServeMux`, reading request parameters, converting them to numbers and answering faulty requests with an error status. We also met the ideas of inversion of control and dependency injection, which run through the rest of the book.
+In this chapter we looked at how the Internet works and at its key concepts: URIs, DNS, HTTP and HTML. We studied what HTTP requests and responses look like, wrote a simple browser and a simple server in Go with nothing but TCP connections, and saw how much work the standard library's `net/http` package takes off our hands. With it we wrote our first web applications: handlers registered for paths in a `ServeMux`, reading query parameters, converting them to numbers and answering faulty requests with an error status. We also met the idea of inversion of control, which runs through the rest of the book.
 
 In the next chapter, our applications start returning real HTML pages built from templates, receive data from forms and store it in a database.
 
-Before moving on, take a moment to reflect. Which part of this chapter was the most difficult, and why? Try writing a multiple-choice question about the chapter that would test whether a classmate really understood the difference between a URI's path, its parameters and its anchor.
+Before moving on, take a moment to reflect. Which part of this chapter was the most difficult, and why? Then write a question that would test whether another reader has understood the difference between a URI's path, its query parameters and its anchor — and answer it.
